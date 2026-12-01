@@ -1,0 +1,20 @@
+# Documentação Técnica — `docs/`
+
+Este diretório concentra a documentação oficial de arquitetura e negócio do projeto **ecommerce-springboot**, utilizada como base para o desenvolvimento orientado a especificações (**Spec-Driven Development**).
+
+## Documentos Globais
+
+- [Arquitetura do Sistema](./architecture.md): visão arquitetural, camadas, padrões, regras arquiteturais, convenções técnicas, fluxos entre módulos, dependências críticas, riscos/débitos técnicos e diretrizes evolutivas.
+- [Objetivo do Sistema](./objetivo-do-sistema.md): propósito, problemas resolvidos, atores, funcionalidades centrais, fluxos de negócio, visão de produto e contexto operacional.
+
+## Documentação Local por Módulo
+
+- [Raiz do Projeto (`ecommerce-springboot`)](../README.md)
+- [Pacote Raiz (`br.com.ecommerce`)](../src/main/java/br/com/ecommerce/README.md)
+- [Módulo `config`](../src/main/java/br/com/ecommerce/config/README.md)
+- [Módulo `controller`](../src/main/java/br/com/ecommerce/controller/README.md)
+- [Módulo `service`](../src/main/java/br/com/ecommerce/service/README.md)
+- [Módulo `repository`](../src/main/java/br/com/ecommerce/repository/README.md)
+- [Módulo `model`](../src/main/java/br/com/ecommerce/model/README.md)
+- [Recursos (`src/main/resources`)](../src/main/resources/README.md)
+- [Testes (`src/test/java/br/com/ecommerce`)](../src/test/java/br/com/ecommerce/README.md)
