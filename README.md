@@ -60,11 +60,17 @@ mvn spring-boot:run
 | `POST` | `/api/v1/payments`, `/api/v1/payments/{id}/confirm`, `/api/v1/payments/{id}/cancel` | Autenticado |
 | `GET`, `PUT`, `DELETE` | `/api/v1/users/{id}` | Próprio usuário ou `ADMIN` |
 
-## Observações e Débitos Conhecidos
+## Observações, Regras Definidas e Débitos Conhecidos
 
 - **Histórico**: este projeto é uma conversão de referência de Node.js/Express/Prisma adaptada para rodar 100% localmente sem Docker (PostgreSQL e Redis foram substituídos por H2 em arquivo e `ConcurrentHashMap` em memória).
+- **Regras de negócio e produto definidas para evolução (SDD)**:
+  - **Loja única (single-tenant)**: sem multi-tenancy (`tenantId` e `"cart:default:"` serão removidos);
+  - **Consumidor front-end**: o front-end acionará diretamente a rota de confirmação de pagamento (`POST /api/v1/payments/{id}/confirm`);
+  - **Catálogo**: categorias sem limite de profundidade, produtos vinculados a múltiplas categorias (N:N) e produtos `INACTIVE` ocultos imediatamente do catálogo público;
+  - **Usuários**: usuário comum **não** pode deletar a própria conta (apenas `ADMIN`), mas pode alterar a própria senha logado;
+  - **Pedidos e estoque**: estados `PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` (+ `CANCELED`), endereço de entrega como entidade compondo `Order`, cliente marca `DELIVERED` e `ADMIN` altera os demais status operacionais; cancelamento parcial de itens é proibido e estoque só é restaurado antes de `SHIPPED` (aguardando pagamento ou em separação).
 - **Carrinhos voláteis**: os carrinhos ficam em memória (`CartService`) e são perdidos ao reiniciar a aplicação.
 - **Autenticação**: `register` cria apenas usuários com `Role.USER`; `refreshToken` é emitido no login/registro, porém não existe endpoint de renovação nem validação da claim `type` no filtro JWT.
 - **Pagamentos**: fluxo simulado sem gateway real; `Idempotency-Key` é exigida no header da confirmação, mas não é persistida.
 - **Testes**: atualmente há apenas um teste esqueleto (`EcommerceApplicationTests.projectSkeleton`), sem cobertura de integração ou unitária real.
-- Mais detalhes em [Arquitetura do Sistema](./docs/architecture.md).
+- Mais detalhes em [Arquitetura do Sistema](./docs/architecture.md) e [Objetivo do Sistema](./docs/objetivo-do-sistema.md).

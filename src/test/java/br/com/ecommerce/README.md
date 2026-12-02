@@ -33,3 +33,11 @@ Validar o comportamento funcional, regras de negócio, contratos REST, seguranç
 - **Cobertura funcional nula**: o único teste existente não carrega o contexto Spring (`@SpringBootTest`) nem valida controllers, serviços, segurança ou repositórios.
 - **Dependência de teste não utilizada**: `spring-security-test` está declarada no `pom.xml`, mas nenhum teste utiliza `MockMvc` com suporte de segurança.
 - **Ausência de `src/test/resources/application.yml`**: futuros testes de integração devem evitar poluir o banco H2 local `./data/ecommerce.mv.db`, usando perfil de teste ou H2 em memória.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **Cenários obrigatórios a cobrir conforme definições levantadas**:
+  - Restrição de exclusão de usuário (`DELETE /api/v1/users/{id}`) exclusivamente a `ADMIN` e alteração de senha pelo próprio usuário logado;
+  - Ocultação imediata de produtos `INACTIVE` do catálogo público, associação de produto a múltiplas categorias (N:N) e categorias sem limite de profundidade;
+  - Máquina de estados de pedido (`PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` + `CANCELED`), endereço de entrega compondo `Order`, autorização por papel (`USER` marca `DELIVERED`; `ADMIN` altera demais status), proibição de cancelamento parcial e estorno de estoque apenas antes de `SHIPPED`;
+  - Confirmação de pagamento acionada via endpoint de confirmação.
+- **Pendência do módulo**: definir a pirâmide de testes e cobertura mínima exigida por especificação, além da configuração isolada de banco de testes.

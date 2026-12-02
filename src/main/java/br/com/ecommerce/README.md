@@ -35,3 +35,7 @@ Inicializar o contexto Spring Boot (`@SpringBootApplication`), habilitando autoc
 ## Observações Técnicas e Débitos Identificados
 - Nenhuma anotação adicional de infraestrutura (`@EnableScheduling`, `@EnableJpaAuditing`, etc.) está configurada neste pacote.
 - Os timestamps `createdAt` e `updatedAt` das entidades são atualizados manualmente nas entidades/serviços em vez de usarem auditoria automática JPA.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **Execução local e arquitetura em camadas**: preservar o *component scan* restrito às camadas `config`, `controller`, `service`, `repository` e `model` em modo single-tenant, sem dependências de Docker.
+- **Pendência para futuras specs**: definir se o bootstrap do primeiro usuário `ADMIN` será feito no startup da aplicação (ex.: runner/seed) ou por outro mecanismo.

@@ -188,7 +188,7 @@ Os pontos abaixo foram identificados diretamente pela leitura do código-fonte:
 
 ### 9.4. Módulos/Código Órfão ou Incompleto
 - **`ProductRepository.findByNameContainingIgnoreCase`**: método declarado no repositório, porém nunca chamado (`CatalogService.products` faz `findAll()` e filtra/pagina em memória).
-- **`tenantId` nas entidades (`User`, `Product`, `PurchaseOrder`) e prefixo `"cart:default:"`**: presentes no modelo e na chave do carrinho, mas sem qualquer filtro, validação ou extração de tenant no restante da aplicação.
+- **`tenantId` nas entidades (`User`, `Product`, `PurchaseOrder`) e prefixo `"cart:default:"`**: presentes no modelo e na chave do carrinho, mas sem qualquer filtro, validação ou extração de tenant no restante da aplicação *(confirmado em definição de produto que não haverá multi-tenancy e esses elementos devem ser removidos)*.
 - **`Payment.externalId`**: campo persistido em `payments`, nunca lido ou preenchido.
 - **Validações ausentes em endpoints específicos**: `PaymentController.create` não usa `@Valid` (se `orderId` for `null`, provoca `InvalidDataAccessApiUsageException` -> HTTP 500 não tratado no `ErrorHandler`); `UserController.update` não usa `@Valid` nem valida formato de e-mail em `UserService.UpdateUser`.
 - **`ErrorHandler` incompleto**: não trata `AccessDeniedException` (403 do `@PreAuthorize`), `HttpMessageNotReadableException` (400 JSON inválido) ou exceções genéricas (500).
@@ -212,3 +212,34 @@ Para evoluções futuras sobre esta base de código:
    - Persistir `Idempotency-Key` se idempotência forte por chave for especificada.
 6. **Exigir testes automatizados por especificação**: toda nova feature ou correção especificada deve incluir testes de integração/unidade (`MockMvc` + `spring-security-test` + JPA/H2), substituindo o estado atual de cobertura nula.
 7. **Atualizar documentação sincronizadamente**: qualquer mudança de módulo, endpoint, entidade ou regra arquitetural deve atualizar este arquivo, `objetivo-do-sistema.md` e o `README.md` do(s) módulo(s) afetado(s).
+
+### 10.1. Alinhamentos Arquiteturais Definidos em Levantamento (A Implementar via Specs)
+
+Os itens abaixo representam decisões arquiteturais e de domínio já confirmadas para orientar as próximas especificações (ainda não implementadas no código atual):
+
+- **Modelo Single-Tenant**: remover `tenantId` das entidades (`User`, `Product`, `PurchaseOrder`) e o prefixo `"cart:default:"` em `CartService`.
+- **Evolução do Catálogo (`CatalogService` / `model`)**:
+  - Suportar hierarquia de `Category.parent` sem limite de profundidade;
+  - Alterar a relação entre `Product` e `Category` para **muitos-para-muitos (N:N)**;
+  - Garantir que produtos com `ProductStatus.INACTIVE` sejam excluídos imediatamente das consultas públicas de catálogo.
+- **Evolução de Pedidos (`PurchaseOrder`, `OrderStatus`, `OrderService`)**:
+  - Modelar **Endereço de Entrega** como entidade componente de `PurchaseOrder`;
+  - Expandir `OrderStatus` para contemplar `PENDING`, `PAID`, `PACKING`, `SHIPPED`, `DELIVERED` (além de `CANCELED`);
+  - Restringir transições de status: cliente (`USER`) apenas confirma recebimento (`DELIVERED`); `ADMIN` gerencia os demais status operacionais (`PACKING`, `SHIPPED`);
+  - Proibir cancelamento parcial de itens e permitir restauração de estoque apenas quando o pedido não foi `SHIPPED` (ou seja, aguardando pagamento ou em separação);
+  - Nota sobre estado atual: a listagem de pedidos em `OrderController` retorna todos os pedidos sem filtros e não existe endpoint administrativo para listar pedidos por usuário.
+- **Controle de Conta (`UserController` / `UserService`)**:
+  - Restringir `DELETE /api/v1/users/{id}` exclusivamente a `ROLE_ADMIN` (usuário comum não pode deletar a própria conta);
+  - Manter capacidade de alteração da própria senha pelo usuário autenticado.
+- **Integração com Front-end**: o fluxo de pagamento mantém a rota de confirmação acionada diretamente pelo front-end.
+
+### 10.2. Decisões Técnicas Pendentes de Definição
+
+Antes ou durante a redação das próximas especificações técnicas, ainda precisam ser decididos:
+
+- **Persistência do carrinho**: manter `ConcurrentHashMap` em memória ou persistir carrinho no banco H2;
+- **Estratégia de concorrência em estoque**: escolha entre *optimistic locking* (`@Version`), lock pessimista ou atualização atômica em banco;
+- **Idempotência e JWT**: persistência real de `Idempotency-Key` no H2, implementação de `/auth/refresh` e bloqueio de uso de `refreshToken` como `accessToken`;
+- **Evolução de schema e runtime**: adoção de migrations (Flyway/Liquibase) vs. `ddl-auto: update`, restrição de `/h2-console` por perfil e inclusão de `spring-boot-starter-actuator` no `pom.xml`;
+- **Contratos HTTP e CORS**: padronização de DTOs de entrada/saída, OpenAPI/Swagger, política de CORS para o front-end e tratamento de `403`/`400`/`500` no `ErrorHandler`;
+- **Estratégia de testes**: definição da pirâmide de testes e cobertura mínima obrigatória por especificação.

@@ -44,9 +44,19 @@ Classes anotadas com `@Entity` descobertas pelo Hibernate/JPA na inicialização
 ## Observações Técnicas e Débitos Identificados
 - **Atributos `public` sem encapsulamento**: todas as entidades expõem campos diretamente, permitindo mutações arbitrárias fora da camada de domínio e dificultando invariantes.
 - **Campos órfãos / não utilizados**:
-  - `tenantId` em `User`, `Product` e `PurchaseOrder` nunca é lido ou filtrado.
+  - `tenantId` em `User`, `Product` e `PurchaseOrder` nunca é lido ou filtrado *(será removido por decisão single-tenant)*.
   - `Payment.externalId` nunca é preenchido ou consultado.
 - **Inconsistência de tipagem em `Payment.status`**: definido como `String` (`"AWAITING_CONFIRMATION"`, `"PAID"`, `"CANCELED"`) em vez de um enum dedicado, ao contrário de `Role`, `ProductStatus` e `OrderStatus`.
 - **Acoplamento com Jackson**: `@JsonIgnore` nas entidades existe porque os controllers serializam entidades JPA diretamente em vez de DTOs.
 - **Falta de `@Version`**: nenhuma entidade possui controle de concorrência otimista (crítico especialmente em `Product.stock`).
 - **`updatedAt` não atualizado em todos os fluxos**: embora `Payment`, `PurchaseOrder` e `Product` tenham `updatedAt`, `OrderService.checkout` e `PaymentService.confirm`/`cancel` não atualizam `updatedAt` ao modificar `Product.stock`, `PurchaseOrder.status` ou `Payment.status`.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **Single-tenant**: remover o campo `tenantId` de `User`, `Product` e `PurchaseOrder`.
+- **`Category` e `Product`**:
+  - `Category.parent` suporta árvore de categorias sem limite de profundidade;
+  - Relacionamento entre `Product` e `Category` deve evoluir de `@ManyToOne` (categoria única) para **N:N** (múltiplas categorias por produto).
+- **`PurchaseOrder`, `OrderStatus` e Endereço de Entrega**:
+  - Criar entidade de **Endereço de Entrega** compondo `PurchaseOrder`;
+  - Expandir `OrderStatus` para suportar `PENDING`, `PAID`, `PACKING`, `SHIPPED`, `DELIVERED` e `CANCELED`.
+- **Pendências do módulo**: definir uso de `@Version` em `Product`, enum dedicado para `Payment.status` (incluindo eventual `REFUNDED`), eventuais entidades de carrinho/`Idempotency-Key` e atributos de *soft delete* ou frete.

@@ -63,3 +63,17 @@ Todos os métodos anotados com `@GetMapping`, `@PostMapping`, `@PutMapping` e `@
 - **Vazamento do modelo JPA na API**: os controllers retornam `Object` contendo diretamente entidades JPA (`Product`, `Category`, `PurchaseOrder`, `Payment`, `User`), acoplando a API pública ao modelo de persistência.
 - **Divergência de nome de parâmetro no carrinho**: `CartController.remove` declara `{itemId}`, mas o `CartService.remove` trata esse identificador como `productId`.
 - **Risco de `LazyInitializationException`**: `OrderController.list` retorna entidades `PurchaseOrder` cujos `items` são `LAZY` enquanto `spring.jpa.open-in-view` está `false`.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **`CatalogController`**:
+  - Consultas públicas (`GET /products/**`) devem ocultar imediatamente produtos com status `INACTIVE`;
+  - Contratos de produto devem suportar vínculo com múltiplas categorias (N:N) e categorias com profundidade ilimitada.
+- **`UserController`**:
+  - `DELETE /api/v1/users/{id}` deve ser permitido apenas a `ADMIN` (usuário não pode deletar a própria conta);
+  - Usuário autenticado pode alterar a própria senha logado.
+- **`OrderController`**:
+  - Atualmente `GET /api/v1/orders` lista todos os pedidos do usuário sem filtro e não existe rota de `ADMIN` para listar pedidos de um usuário;
+  - Evoluir endpoints para receber endereço de entrega no checkout, permitir ao cliente marcar recebimento (`DELIVERED`) e ao `ADMIN` avançar os demais status operacionais (`PACKING`, `SHIPPED`), sem permitir cancelamento parcial de itens.
+- **`PaymentController`**:
+  - O front-end chamará diretamente a rota de confirmação (`POST /api/v1/payments/{id}/confirm`).
+- **Pendências do módulo**: padronização de DTOs de entrada/saída (com OpenAPI/Swagger), definição de rota administrativa de listagem de pedidos, eventuais rotas de alteração de quantidade/limpeza do carrinho e `/auth/refresh`.

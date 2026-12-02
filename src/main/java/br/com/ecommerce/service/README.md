@@ -68,3 +68,20 @@ Métodos públicos das classes `@Service`: `AuthService`, `CatalogService`, `Car
 - **Refresh token sem uso e sem bloqueio**: `AuthService` emite `refreshToken`, mas não o persiste nem há serviço de renovação.
 - **Validação incompleta**: `UserService.UpdateUser` não tem `@Email` nem `@Size` em `password`; `CatalogService.saveProduct` não verifica previamente unicidade de `sku` (depende de erro SQL 409).
 - **Acoplamento com `config`**: `ApiException` está neste pacote e é importada por `config.ErrorHandler`.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **Single-tenant (`CartService` e demais serviços)**: remover o prefixo `"cart:default:"` e qualquer lógica ligada a `tenantId`.
+- **`CatalogService`**:
+  - Suportar hierarquia de categorias sem limite de profundidade (`parent`);
+  - Permitir que um produto pertença a múltiplas categorias (N:N);
+  - Garantir que produtos `INACTIVE` sejam removidos imediatamente das listagens/buscas públicas do catálogo.
+- **`UserService`**:
+  - Restringir `delete` exclusivamente ao papel `ADMIN` (usuário não pode deletar a própria conta);
+  - Permitir que o usuário logado altere a própria senha *(pendente definir se exige senha atual)*.
+- **`OrderService` e `PaymentService`**:
+  - Suportar o fluxo de status `PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` (+ `CANCELED`), restringindo `DELIVERED` ao cliente titular e `PACKING`/`SHIPPED` ao `ADMIN`;
+  - Associar a entidade de endereço de entrega ao `PurchaseOrder` no checkout;
+  - Proibir cancelamento parcial de itens (apenas cancelamento total do pedido);
+  - Restaurar estoque **somente** se o pedido ainda não tiver sido marcado como `SHIPPED` e estiver em `PACKING` ou `PENDING`;
+  - Manter confirmação de pagamento acionada diretamente pela rota chamada pelo front-end.
+- **Pendências do módulo**: definir regra de cancelamento/reembolso de pedido já pago (`REFUNDED` vs `CANCELED`), persistência do carrinho no H2 vs memória, estratégia de concorrência em estoque, persistência de `Idempotency-Key`, expiração de pedidos `PENDING` e *soft delete* de produtos/usuários com pedidos.

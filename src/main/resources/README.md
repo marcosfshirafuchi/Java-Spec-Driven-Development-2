@@ -41,3 +41,7 @@ Carregado automaticamente pelo `SpringApplication` no startup (`EcommerceApplica
 - **Segredo JWT padrão em texto claro**: o fallback de `app.jwt-secret` deve ser substituído via variável de ambiente `JWT_SECRET` fora do ambiente local.
 - **`ddl-auto: update` e console H2 habilitado**: não há ferramenta de migração versionada (Flyway/Liquibase), e o console H2 fica acessível em `/h2-console`.
 - **Sensibilidade ao diretório de execução**: executar o JAR fora de `ecommerce-springboot/` cria outro arquivo `./data/ecommerce.mv.db` relativo ao novo CWD.
+
+## Regras Próprias do Módulo (Alinhamento SDD)
+- **Execução local sem Docker**: manter configuração padrão apontando para H2 em arquivo (`./data/ecommerce.mv.db`) e `spring.jpa.open-in-view: false`.
+- **Pendências do módulo**: definir configuração de origens CORS para o front-end consumidor, criação de perfis (`dev`, `test`, `prod`), adoção ou não de scripts Flyway/Liquibase no lugar de `ddl-auto: update` e eventuais propriedades para bootstrap do primeiro `ADMIN`.

@@ -121,16 +121,59 @@ sequenceDiagram
 
 - **Estado atual comprovado no código**: o sistema é um **MVP/base funcional de API de e-commerce** sem interface gráfica, sem integração real com gateway de pagamento (fluxo simulado), sem persistência distribuída de carrinho/sessão e sem suíte de testes funcionais/integração.
 - **Papel no ecossistema do repositório**: conforme indicado pelas diretrizes do workspace (`AGENTS.md` na raiz) e pelo modelo Spec-Driven Development, este sistema funciona como **núcleo de domínio e API** sobre o qual novas especificações serão redigidas, validadas e implementadas incrementalmente.
-- **Hipótese de evolução do produto**: a presença estrutural de campos ainda não explorados (`tenantId` em `User`, `Product` e `PurchaseOrder`; `Payment.externalId`; emissão de `refreshToken`; `Idempotency-Key` no endpoint de confirmação; `ProductRepository.findByNameContainingIgnoreCase`) indica intenção futura de suportar:
-  - Integração com gateway de pagamento externo (`Payment.externalId`) e idempotência persistida por chave;
-  - Renovação e revogação de sessão (`refreshToken`);
-  - Isolamento multi-tenant (`tenantId`);
-  - Busca e paginação em banco de dados em escala maior;
-  - Cobertura automatizada de testes de integração e segurança.
+- **Consumidor previsto**: a API será consumida por um **front-end**, que entre outras ações chamará diretamente a rota de confirmação de pagamento.
+- **Nota sobre evoluções futuras**: a presença estrutural no código atual de campos como `Payment.externalId`, emissão de `refreshToken`, exigência do header `Idempotency-Key` na confirmação de pagamento e `ProductRepository.findByNameContainingIgnoreCase` indica pontos preparados para evolução incremental, enquanto o campo `tenantId` será descontinuado conforme decisão de produto abaixo.
 
 ---
 
-## 7. Contexto Operacional do Sistema
+## 7. Decisões de Produto Definidas (Requisitos-Alvo)
+
+As definições abaixo foram alinhadas em entrevista de levantamento funcional e representam o **comportamento esperado do sistema** nas próximas especificações (ainda **não** totalmente refletidas no código atual):
+
+### 7.1. Modelo de Loja (Single-Tenant)
+- O sistema operará exclusivamente como **uma única loja** compartilhando todos os produtos e clientes.
+- **Multi-tenancy está fora do escopo**: os resquícios estruturais (`tenantId` e prefixo `"cart:default:"`) devem ser removidos.
+
+### 7.2. Catálogo e Categorias
+- **Hierarquia ilimitada**: categorias (`Category.parent`) podem ter profundidade ilimitada de subcategorias.
+- **Múltiplas categorias por produto**: um produto pode estar associado a **mais de uma categoria** (relação N:N, substituindo a restrição atual de uma única categoria).
+- **Visibilidade imediata**: ao ser desativado (`INACTIVE`), o produto deve sair **imediatamente do catálogo público**.
+
+### 7.3. Conta de Usuário e Permissões
+- **Exclusão de conta restrita a `ADMIN`**: o próprio usuário **não** pode deletar a sua conta; apenas um `ADMIN` pode executar essa exclusão.
+- **Alteração de senha**: o usuário autenticado pode alterar a própria senha estando logado.
+
+### 7.4. Ciclo de Vida de Pedidos, Endereço e Cancelamento
+- **Estados do pedido**: `PENDING` (aguardando pagamento) → `PAID` (pago) → `PACKING` (em separação) → `SHIPPED` (enviado) → `DELIVERED` (entregue), além de estado de cancelamento (`CANCELED`).
+- **Responsabilidade pelas transições de status**:
+  - O **usuário (cliente)** marca o pedido como recebido (`DELIVERED`).
+  - Os demais status operacionais do fluxo (como `PACKING` e `SHIPPED`) devem ser alterados exclusivamente pelo **`ADMIN`**.
+- **Visibilidade de pedidos**: a listagem atual retorna todos os pedidos do usuário sem filtro, e o `ADMIN` atualmente não possui rota para visualizar pedidos de um usuário específico.
+- **Endereço de entrega**: deve existir como uma **entidade** que compõe `Order` (`PurchaseOrder`).
+- **Cancelamento e restauração de estoque**:
+  - **Cancelamento parcial de itens é proibido**: apenas o pedido inteiro pode ser cancelado.
+  - A **restauração de estoque** só é permitida se o pedido **ainda não tiver sido marcado como enviado (`SHIPPED`)** e estiver em separação (`PACKING`) ou aguardando pagamento (`PENDING`).
+
+### 7.5. Pagamentos
+- O **front-end** deve chamar diretamente a rota de confirmação de pagamento (`POST /api/v1/payments/{id}/confirm`), mantendo o fluxo sem dependência de webhook de gateway externo neste momento.
+
+---
+
+## 8. Lacunas e Pontos em Aberto (Pendentes de Definição)
+
+Os pontos abaixo foram identificados durante a análise e ainda precisam ser respondidos em futuras especificações de produto:
+
+- **Cancelamento de pedido já pago (`PAID` / `PACKING`)**: definir se apenas `ADMIN` ou também o cliente pode cancelar após pagamento, e se o pagamento passa para status `REFUNDED` (reembolsado) ou `CANCELED`.
+- **Operação administrativa de pedidos**: definir como o `ADMIN` consultará/listará pedidos (todos, por status ou por usuário) para conseguir avançá-los para `PACKING` e `SHIPPED`.
+- **Endereço de entrega e frete**: definir se o endereço fica salvo também no perfil do usuário ou apenas como registro vinculado ao `Order`, e se haverá cálculo/campo de valor de frete.
+- **Expiração e reserva de estoque**: definir se pedidos `PENDING` expiram automaticamente após um prazo e se há reserva de estoque no carrinho ou apenas no checkout.
+- **Operações complementares no carrinho**: definir necessidade de atualização direta de quantidade e limpeza total do carrinho.
+- **Troca de senha e exclusão de registros com histórico**: definir se a alteração de senha exige a senha atual e se a exclusão administrativa de produtos/usuários com pedidos históricos deve usar *soft delete* (inativação/anonimização) ou bloqueio.
+- **Bootstrap de `ADMIN`**: definir mecanismo oficial de criação do primeiro administrador (seed inicial, variável de ambiente ou CLI) sem edição manual no H2.
+
+---
+
+## 9. Contexto Operacional do Sistema
 
 - **Ambiente alvo atual**: execução **exclusivamente local** em máquina de desenvolvimento (JDK 21, Maven, IDE ou terminal), sem Docker.
 - **Persistência**:

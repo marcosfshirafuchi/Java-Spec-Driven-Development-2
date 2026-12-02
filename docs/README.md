@@ -4,8 +4,8 @@ Este diretório concentra a documentação oficial de arquitetura e negócio do 
 
 ## Documentos Globais
 
-- [Arquitetura do Sistema](./architecture.md): visão arquitetural, camadas, padrões, regras arquiteturais, convenções técnicas, fluxos entre módulos, dependências críticas, riscos/débitos técnicos e diretrizes evolutivas.
-- [Objetivo do Sistema](./objetivo-do-sistema.md): propósito, problemas resolvidos, atores, funcionalidades centrais, fluxos de negócio, visão de produto e contexto operacional.
+- [Arquitetura do Sistema](./architecture.md): visão arquitetural, camadas, padrões, regras arquiteturais, convenções técnicas, fluxos entre módulos, dependências críticas, riscos/débitos técnicos, diretrizes evolutivas e alinhamentos/pendências técnicas levantados em entrevista.
+- [Objetivo do Sistema](./objetivo-do-sistema.md): propósito, problemas resolvidos, atores, funcionalidades centrais, fluxos de negócio, visão de produto, decisões de produto definidas em entrevista, lacunas em aberto e contexto operacional.
 
 ## Documentação Local por Módulo
 
