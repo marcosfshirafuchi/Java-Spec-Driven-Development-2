@@ -41,10 +41,10 @@ Os atores são definidos pelo enum `br.com.ecommerce.model.Role` (`USER`, `ADMIN
 | Ator | Forma de Identificação no Sistema | Capacidades Implementadas |
 |---|---|---|
 | **Visitante (Anônimo)** | Requisição sem token JWT | Registrar conta (`POST /api/v1/auth/register`), autenticar (`POST /api/v1/auth/login`), listar/detalhar categorias (`GET /api/v1/categories/**`) e produtos (`GET /api/v1/products/**`). |
-| **Cliente (`Role.USER`)** | JWT válido com `sub` = `user.id` e `role = USER` | Todas as consultas públicas + gerenciar próprio perfil (`GET`/`PUT`/`DELETE /api/v1/users/{id}`), manipular próprio carrinho (`/api/v1/cart/**`), listar pedidos e realizar checkout (`/api/v1/orders`), criar, confirmar e cancelar pagamentos dos próprios pedidos (`/api/v1/payments/**`). |
-| **Administrador (`Role.ADMIN`)** | JWT válido com `role = ADMIN` *(atribuição apenas manual no banco H2 na versão atual)* | Todas as capacidades autenticadas + criar, editar e excluir categorias (`/api/v1/categories/**`) e produtos (`/api/v1/products/**`), além de consultar, editar ou excluir qualquer usuário (`/api/v1/users/{id}`). |
+| **Cliente (`Role.USER`)** | JWT válido com `sub` = `user.id` e `role = USER` | Todas as consultas públicas + gerenciar próprio perfil (`GET`/`PUT`/`DELETE /api/v1/users/{id}`), manipular próprio carrinho (`/api/v1/cart/**`), listar próprios pedidos (`GET /api/v1/orders`), finalizar checkout com `DeliveryAddress` (`POST /api/v1/orders`), criar/confirmar pagamentos dos próprios pedidos, cancelar próprios pedidos apenas em `PENDING` e confirmar recebimento (`POST /api/v1/orders/{id}/deliver`) quando `SHIPPED`. |
+| **Administrador (`Role.ADMIN`)** | JWT válido com `role = ADMIN` *(provisionado localmente via `AdminSeedConfig`)* | Todas as capacidades autenticadas + criar, editar e excluir categorias (`/api/v1/categories/**`) e produtos (`/api/v1/products/**`), consultar, editar ou excluir qualquer usuário (`/api/v1/users/{id}`), listar/filtrar/paginar pedidos da loja (`GET /api/v1/admin/orders`), consultar pedido por ID, avançar status (`PAID` → `PACKING` → `SHIPPED`), cancelar pedidos em `PENDING`/`PAID`/`PACKING` e confirmar estorno simulado (`POST /api/v1/admin/payments/{id}/refund`). |
 
-*Nota sobre multi-tenancy*: as entidades `User`, `Product` e `PurchaseOrder` possuem o campo `tenantId = "default"`, mas **não existe ator ou fluxo multi-tenant ativo** no código atual.
+*Nota sobre multi-tenancy*: o sistema opera como **loja única (single-tenant)**; o campo `tenantId` e o prefixo `"cart:default:"` foram removidos.
 
 ---
 
@@ -61,16 +61,19 @@ Os atores são definidos pelo enum `br.com.ecommerce.model.Role` (`USER`, `ADMIN
    - Listagem paginada de produtos com filtro opcional por `search` (substring case-insensitive no nome) e `categoryId`.
    - CRUD administrativo de categorias e produtos (SKU único, preço `>= 0.0`, estoque `>= 0`, status `ACTIVE`/`INACTIVE`).
 4. **Carrinho de Compras (`CartController`, `CartService`)**
-   - Consulta do carrinho do usuário com cálculo automático do total.
+   - Consulta do carrinho do usuário com cálculo automático do total (chave single-tenant `"cart:" + userId`).
    - Adição de produto ativo validando quantidade solicitada + quantidade já existente no carrinho contra `product.stock`.
    - Remoção de item do carrinho pelo `productId` (recebido no parâmetro de rota `{itemId}`).
-5. **Pedidos e Checkout (`OrderController`, `OrderService`)**
-   - Listagem de pedidos pertencentes ao usuário autenticado.
-   - Checkout transacional a partir do carrinho atual: valida estoque e status `ACTIVE`, deduz estoque, cria `PurchaseOrder` (`PENDING`) com `OrderItem`s usando o preço atual do produto e limpa o carrinho.
-6. **Pagamentos Simulados (`PaymentController`, `PaymentService`)**
-   - Criação idempotente (por `orderId`) de registro de pagamento (`AWAITING_CONFIRMATION`) para um pedido do próprio usuário.
-   - Confirmação de pagamento exigindo header `Idempotency-Key`, atualizando `Payment.status` para `"PAID"` e `PurchaseOrder.status` para `PAID`.
-   - Cancelamento de pagamento não confirmado, atualizando `Payment.status` para `"CANCELED"`, `PurchaseOrder.status` para `CANCELED` e devolvendo as quantidades ao estoque dos produtos.
+5. **Pedidos, Endereço de Entrega e Gestão Administrativa (`OrderController`, `AdminOrderController`, `OrderService`)**
+   - Listagem própria do cliente (`GET /api/v1/orders`) sem paginação ou filtros (`FR-009`), incluindo itens, pagamento e `DeliveryAddress`.
+   - Checkout transacional com `DeliveryAddress` obrigatório (entidade One-to-One histórica imutável): valida estoque e status `ACTIVE` sob lock pessimista, debita estoque, cria `PurchaseOrder` (`PENDING`) com `OrderItem`s e limpa o carrinho.
+   - Rotas administrativas (`ADMIN`) para listagem paginada/ordenada/filtrável por `userId` e `status`, consulta por ID e transição `PAID` → `PACKING` → `SHIPPED`.
+   - Confirmação de recebimento (`SHIPPED` → `DELIVERED`) exclusiva do cliente titular.
+   - Cancelamento integral (`PENDING` por titular ou `ADMIN`; `PAID`/`PACKING` apenas `ADMIN`; proibido em `SHIPPED`/`DELIVERED`/`CANCELED`; cancelamento parcial bloqueado) com restauração única e atômica de estoque.
+6. **Pagamentos Simulados e Estorno (`PaymentController`, `AdminPaymentController`, `PaymentService`)**
+   - Criação idempotente (por `orderId`) de pagamento (`PaymentStatus.AWAITING_CONFIRMATION`) para pedido `PENDING` do próprio usuário.
+   - Confirmação de pagamento exigindo header `Idempotency-Key`, atualizando `Payment.status` e `PurchaseOrder.status` para `PAID` com lock ordenado (`PurchaseOrder` → `Payment`).
+   - Cancelamento de pagamento (`POST /api/v1/payments/{id}/cancel`) delegado ao fluxo atômico de cancelamento de pedido: pagamentos não confirmados vão para `CANCELED`; pagamentos confirmados vão para `REFUND_PENDING` e evoluem para `REFUNDED` via estorno simulado idempotente por `ADMIN` (`POST /api/v1/admin/payments/{id}/refund`).
 
 ---
 
@@ -119,57 +122,34 @@ sequenceDiagram
 
 *Observação explícita: os itens de visão evolutiva abaixo que extrapolam o estado atual do código são marcados como **Hipótese**.*
 
-- **Estado atual comprovado no código**: o sistema é um **MVP/base funcional de API de e-commerce** sem interface gráfica, sem integração real com gateway de pagamento (fluxo simulado), sem persistência distribuída de carrinho/sessão e sem suíte de testes funcionais/integração.
-- **Papel no ecossistema do repositório**: conforme indicado pelas diretrizes do workspace (`AGENTS.md` na raiz) e pelo modelo Spec-Driven Development, este sistema funciona como **núcleo de domínio e API** sobre o qual novas especificações serão redigidas, validadas e implementadas incrementalmente.
-- **Consumidor previsto**: a API será consumida por um **front-end**, que entre outras ações chamará diretamente a rota de confirmação de pagamento.
-- **Nota sobre evoluções futuras**: a presença estrutural no código atual de campos como `Payment.externalId`, emissão de `refreshToken`, exigência do header `Idempotency-Key` na confirmação de pagamento e `ProductRepository.findByNameContainingIgnoreCase` indica pontos preparados para evolução incremental, enquanto o campo `tenantId` será descontinuado conforme decisão de produto abaixo.
+- **Estado atual comprovado no código**: o núcleo de pedidos, entrega e cancelamento da spec `001-order-lifecycle-delivery-cancellation` está implementado e validado por testes automatizados (`55` JUnit 5 + suíte Postman), mantendo operação local sem gateway real e carrinho volátil em memória.
+- **Papel no ecossistema do repositório**: conforme indicado pelas diretrizes do workspace (`AGENTS.md` na raiz) e pelo modelo Spec-Driven Development, este sistema funciona como **núcleo de domínio e API** sobre o qual novas especificações são redigidas, validadas e implementadas incrementalmente.
+- **Nota sobre evoluções futuras**: a presença estrutural no código atual de campos como `Payment.externalId` e emissão de `refreshToken` indica pontos preparados para futura evolução incremental.
 
 ---
 
-## 7. Decisões de Produto Definidas (Requisitos-Alvo)
+## 7. Decisões de Produto Definidas (Implementadas vs. Pendentes)
 
-As definições abaixo foram alinhadas em entrevista de levantamento funcional e representam o **comportamento esperado do sistema** nas próximas especificações (ainda **não** totalmente refletidas no código atual):
+### 7.1. Já Implementado na Spec `001-order-lifecycle-delivery-cancellation`
+- **Modelo de Loja (Single-Tenant)**: `tenantId` e prefixo `"cart:default:"` removidos; operação exclusiva como loja única.
+- **Ciclo de Vida de Pedidos, Endereço e Cancelamento**: estados `PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` (+ `CANCELED`); `DeliveryAddress` como entidade histórica imutável em composição One-to-One com `PurchaseOrder`; `USER` confirma recebimento (`DELIVERED`) e `ADMIN` gerencia `PACKING`/`SHIPPED` e listagens administrativas paginadas/filtráveis; cancelamento parcial proibido; restauração única de estoque para `PENDING`/`PAID`/`PACKING`; pagamentos não confirmados vão para `CANCELED` e confirmados para `REFUND_PENDING` → `REFUNDED` via estorno simulado por `ADMIN`.
+- **Pagamentos e Seed Local**: confirmação de pagamento acionada diretamente pelo front-end e bootstrap local de `ADMIN` via `AdminSeedConfig`.
 
-### 7.1. Modelo de Loja (Single-Tenant)
-- O sistema operará exclusivamente como **uma única loja** compartilhando todos os produtos e clientes.
-- **Multi-tenancy está fora do escopo**: os resquícios estruturais (`tenantId` e prefixo `"cart:default:"`) devem ser removidos.
-
-### 7.2. Catálogo e Categorias
-- **Hierarquia ilimitada**: categorias (`Category.parent`) podem ter profundidade ilimitada de subcategorias.
-- **Múltiplas categorias por produto**: um produto pode estar associado a **mais de uma categoria** (relação N:N, substituindo a restrição atual de uma única categoria).
-- **Visibilidade imediata**: ao ser desativado (`INACTIVE`), o produto deve sair **imediatamente do catálogo público**.
-
-### 7.3. Conta de Usuário e Permissões
-- **Exclusão de conta restrita a `ADMIN`**: o próprio usuário **não** pode deletar a sua conta; apenas um `ADMIN` pode executar essa exclusão.
-- **Alteração de senha**: o usuário autenticado pode alterar a própria senha estando logado.
-
-### 7.4. Ciclo de Vida de Pedidos, Endereço e Cancelamento
-- **Estados do pedido**: `PENDING` (aguardando pagamento) → `PAID` (pago) → `PACKING` (em separação) → `SHIPPED` (enviado) → `DELIVERED` (entregue), além de estado de cancelamento (`CANCELED`).
-- **Responsabilidade pelas transições de status**:
-  - O **usuário (cliente)** marca o pedido como recebido (`DELIVERED`).
-  - Os demais status operacionais do fluxo (como `PACKING` e `SHIPPED`) devem ser alterados exclusivamente pelo **`ADMIN`**.
-- **Visibilidade de pedidos**: a listagem atual retorna todos os pedidos do usuário sem filtro, e o `ADMIN` atualmente não possui rota para visualizar pedidos de um usuário específico.
-- **Endereço de entrega**: deve existir como uma **entidade** que compõe `Order` (`PurchaseOrder`).
-- **Cancelamento e restauração de estoque**:
-  - **Cancelamento parcial de itens é proibido**: apenas o pedido inteiro pode ser cancelado.
-  - A **restauração de estoque** só é permitida se o pedido **ainda não tiver sido marcado como enviado (`SHIPPED`)** e estiver em separação (`PACKING`) ou aguardando pagamento (`PENDING`).
-
-### 7.5. Pagamentos
-- O **front-end** deve chamar diretamente a rota de confirmação de pagamento (`POST /api/v1/payments/{id}/confirm`), mantendo o fluxo sem dependência de webhook de gateway externo neste momento.
+### 7.2. Requisitos-Alvo Ainda Pendentes de Futuras Specs
+- **Catálogo e Categorias**: hierarquia ilimitada em consultas, vínculo N:N entre `Product` e `Category` e remoção imediata de produtos `INACTIVE` das listagens públicas.
+- **Conta de Usuário e Permissões**: restrição de `DELETE /api/v1/users/{id}` exclusivamente a `ADMIN` (usuário comum não pode deletar a própria conta), mantendo alteração de senha pelo usuário logado.
 
 ---
 
 ## 8. Lacunas e Pontos em Aberto (Pendentes de Definição)
 
-Os pontos abaixo foram identificados durante a análise e ainda precisam ser respondidos em futuras especificações de produto:
+Os pontos abaixo permanecem em aberto para futuras especificações de produto:
 
-- **Cancelamento de pedido já pago (`PAID` / `PACKING`)**: definir se apenas `ADMIN` ou também o cliente pode cancelar após pagamento, e se o pagamento passa para status `REFUNDED` (reembolsado) ou `CANCELED`.
-- **Operação administrativa de pedidos**: definir como o `ADMIN` consultará/listará pedidos (todos, por status ou por usuário) para conseguir avançá-los para `PACKING` e `SHIPPED`.
-- **Endereço de entrega e frete**: definir se o endereço fica salvo também no perfil do usuário ou apenas como registro vinculado ao `Order`, e se haverá cálculo/campo de valor de frete.
+- **Endereço salvo no perfil e frete**: definir se haverá endereços salvos no perfil do usuário e cálculo/campo de valor de frete.
 - **Expiração e reserva de estoque**: definir se pedidos `PENDING` expiram automaticamente após um prazo e se há reserva de estoque no carrinho ou apenas no checkout.
-- **Operações complementares no carrinho**: definir necessidade de atualização direta de quantidade e limpeza total do carrinho.
+- **Operações complementares no carrinho**: definir necessidade de atualização direta de quantidade, limpeza total do carrinho e persistência no H2.
 - **Troca de senha e exclusão de registros com histórico**: definir se a alteração de senha exige a senha atual e se a exclusão administrativa de produtos/usuários com pedidos históricos deve usar *soft delete* (inativação/anonimização) ou bloqueio.
-- **Bootstrap de `ADMIN`**: definir mecanismo oficial de criação do primeiro administrador (seed inicial, variável de ambiente ou CLI) sem edição manual no H2.
+- **Renovação de sessão JWT**: definir endpoint `/auth/refresh` e bloqueio do uso de `refreshToken` como token de acesso.
 
 ---
 

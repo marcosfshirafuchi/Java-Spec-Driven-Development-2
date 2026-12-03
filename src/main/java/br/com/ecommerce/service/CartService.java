@@ -36,7 +36,7 @@ public class CartService {
     }
 
     private String key(String user) {
-        return "cart:default:" + user;
+        return "cart:" + user;
     }
 
     public Cart get(String user) {

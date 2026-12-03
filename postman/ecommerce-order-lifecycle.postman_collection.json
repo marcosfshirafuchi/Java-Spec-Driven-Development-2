@@ -1,0 +1,1867 @@
+{
+  "info": {
+    "name": "Ecommerce - Ciclo de Vida de Pedidos, Endereço e Cancelamento",
+    "_postman_id": "ecommerce-order-lifecycle-v1",
+    "description": "Suite de testes caixa preta sequencial e determinística para a spec 001-order-lifecycle-delivery-cancellation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Setup, Auth e Catálogo",
+      "item": [
+        {
+          "name": "01.1 Login ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('runSuffix', Date.now().toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN login retorna 200 e accessToken', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.user.role).to.eql('ADMIN');",
+                  "  pm.expect(body.data.tokens.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.environment.set('adminToken', body.data.tokens.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "01.2 Registrar Cliente A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro Cliente A retorna 201 com role USER', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.user.role).to.eql('USER');",
+                  "  pm.environment.set('userAToken', body.data.tokens.accessToken);",
+                  "  pm.environment.set('userAId', body.data.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente A\",\n  \"email\": \"clientea_{{runSuffix}}@test.com\",\n  \"password\": \"Senha@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "01.3 Registrar Cliente B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro Cliente B retorna 201 com role USER', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.user.role).to.eql('USER');",
+                  "  pm.environment.set('userBToken', body.data.tokens.accessToken);",
+                  "  pm.environment.set('userBId', body.data.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente B\",\n  \"email\": \"clienteb_{{runSuffix}}@test.com\",\n  \"password\": \"Senha@123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "01.4 ADMIN Cria Categoria",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Categoria criada com 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('categoryId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"name\": \"Periféricos {{runSuffix}}\"\n}"},
+            "url": "{{baseUrl}}/categories"
+          }
+        },
+        {
+          "name": "01.5 ADMIN Cria Produto 1 (estoque 20)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Produto 1 criado sem tenantId (FR-001)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.stock).to.eql(20);",
+                  "  pm.expect(body.data).to.not.have.property('tenantId');",
+                  "  pm.environment.set('product1Id', body.data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Teclado Mecânico {{runSuffix}}\",\n  \"description\": \"Switch tátil\",\n  \"sku\": \"TEC-{{runSuffix}}\",\n  \"price\": 300.00,\n  \"stock\": 20,\n  \"status\": \"ACTIVE\",\n  \"categoryId\": \"{{categoryId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "01.6 ADMIN Cria Produto 2 (estoque 10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Produto 2 criado com estoque 10', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.stock).to.eql(10);",
+                  "  pm.environment.set('product2Id', body.data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mouse Gamer {{runSuffix}}\",\n  \"description\": \"Sensor óptico\",\n  \"sku\": \"MOU-{{runSuffix}}\",\n  \"price\": 150.00,\n  \"stock\": 10,\n  \"status\": \"ACTIVE\",\n  \"categoryId\": \"{{categoryId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - US1 Checkout e Endereço Imutável",
+      "item": [
+        {
+          "name": "02.1 Cliente A Adiciona Produto 1 (qty 2) ao Carrinho",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Item adicionado ao carrinho', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.items.length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product1Id}}\",\n  \"quantity\": 2\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "02.2 Checkout sem deliveryAddress falha (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Checkout sem endereço retorna 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{}"},
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "02.3 Checkout sem zipCode obrigatório falha (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Checkout com endereço incompleto retorna 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "02.4 Estoque inalterado após falhas de checkout (P1 = 20)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 1 continua 20', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(20);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product1Id}}"}
+        },
+        {
+          "name": "02.5 Checkout válido sem complemento (Pedido 1 -> PENDING)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido 1 criado com DeliveryAddress sem complemento', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('PENDING');",
+                  "  pm.expect(d.deliveryAddress.recipientName).to.eql('Cliente A');",
+                  "  pm.expect(d.deliveryAddress.complement).to.be.null;",
+                  "  pm.expect(d.items.length).to.eql(1);",
+                  "  pm.expect(d).to.not.have.property('tenantId');",
+                  "  pm.environment.set('order1Id', d.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "02.6 Verificar estoque reduzido após Pedido 1 (20 -> 18)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 1 caiu para 18', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(18);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product1Id}}"}
+        },
+        {
+          "name": "02.7 Cliente A Adiciona Produto 1 (qty 1) para Pedido 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Item adicionado ao carrinho', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product1Id}}\",\n  \"quantity\": 1\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "02.8 Checkout Pedido 2 com complemento (P1: 18 -> 17)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido 2 criado com complemento', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('PENDING');",
+                  "  pm.expect(d.deliveryAddress.complement).to.eql('Bloco B, Apto 302');",
+                  "  pm.environment.set('order2Id', d.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"complement\": \"Bloco B, Apto 302\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "02.9 Listagem própria do cliente sem paginação (FR-009)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('GET /orders retorna todos os pedidos do cliente sem paginação', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.not.have.property('pagination');",
+                  "  pm.expect(body.data).to.be.an('array');",
+                  "  pm.expect(body.data.length).to.be.at.least(2);",
+                  "  pm.expect(body.data[0]).to.have.property('deliveryAddress');",
+                  "  pm.expect(body.data[0]).to.have.property('items');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "02.10 Tentativa de alterar DeliveryAddress após criação é bloqueada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Alteração posterior de endereço histórico é rejeitada (4xx)', function () {",
+                  "  pm.expect(pm.response.code).to.be.within(400, 499);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientName\": \"Outro\",\n  \"zipCode\": \"00000-000\",\n  \"street\": \"Rua Nova\",\n  \"number\": \"999\",\n  \"neighborhood\": \"Bairro\",\n  \"city\": \"Cidade\",\n  \"state\": \"SP\",\n  \"country\": \"Brasil\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{order1Id}}/delivery-address"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - US2 Ciclo de Vida e Gestão Administrativa",
+      "item": [
+        {
+          "name": "03.1 Criar Pagamento para Pedido 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento criado em AWAITING_CONFIRMATION', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('AWAITING_CONFIRMATION');",
+                  "  pm.environment.set('payment1Id', d.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{order1Id}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "03.2 Confirmar Pagamento Pedido 1 (PENDING -> PAID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento confirmado e pedido atualizado para PAID', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('PAID');",
+                  "  pm.expect(d.orderStatus).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "idem-p1-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{payment1Id}}/confirm"
+          }
+        },
+        {
+          "name": "03.3 Repetir confirmação de pagamento (idempotente)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reconfirmação é idempotente sem efeitos colaterais', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "idem-p1-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{payment1Id}}/confirm"
+          }
+        },
+        {
+          "name": "03.4 USER bloqueado em GET /admin/orders (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('USER não acessa listagem admin', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/admin/orders"
+          }
+        },
+        {
+          "name": "03.5 USER bloqueado ao avançar status para PACKING (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('USER não pode alterar status operacional', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"PACKING\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.6 ADMIN Lista Pedidos com Filtro (userId + status) e Paginação",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN filtra pedidos por cliente e status com paginação', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data).to.be.an('array');",
+                  "  pm.expect(body.data.some(o => o.id === pm.environment.get('order1Id'))).to.be.true;",
+                  "  pm.expect(body.pagination.page).to.eql(1);",
+                  "  pm.expect(body.pagination.limit).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/orders?userId={{userAId}}&status=PAID&page=1&limit=10&sortBy=createdAt&sortDir=desc"
+          }
+        },
+        {
+          "name": "03.7 ADMIN Consulta Pedido 1 por ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN consulta pedido por ID com endereço e itens', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.id).to.eql(pm.environment.get('order1Id'));",
+                  "  pm.expect(d.deliveryAddress.city).to.eql('Curitiba');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}"
+          }
+        },
+        {
+          "name": "03.7a ADMIN Lista Pedidos com paginação/ordenação fora dos limites",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Paginação e sortBy fora dos limites aplicam fallback seguro', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.pagination.page).to.eql(1);",
+                  "  pm.expect(body.pagination.limit).to.eql(100);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/orders?page=0&limit=500&sortBy=invalidField&sortDir=asc"
+          }
+        },
+        {
+          "name": "03.7b ADMIN Consulta Pedido inexistente retorna 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Pedido inexistente retorna 404', function () { pm.response.to.have.status(404); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/orders/id-inexistente"
+          }
+        },
+        {
+          "name": "03.8 ADMIN não pode pular PAID -> SHIPPED (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Pulo de etapa PAID -> SHIPPED rejeitado', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.9 ADMIN Avança Pedido 1 para PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido 1 avançou para PACKING', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('PACKING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"PACKING\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.10 ADMIN Avança Pedido 1 para SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido 1 avançou para SHIPPED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('SHIPPED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.11 ADMIN não pode retroceder SHIPPED -> PACKING (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Retrocesso SHIPPED -> PACKING rejeitado', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"PACKING\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.11a ADMIN não pode alterar status para CANCELED via PATCH (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('PATCH status CANCELED é rejeitado', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"CANCELED\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.11b ADMIN não pode alterar status para DELIVERED via PATCH (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('PATCH status DELIVERED é rejeitado com 400', function () { pm.response.to.have.status(400); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"DELIVERED\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{order1Id}}/status"
+          }
+        },
+        {
+          "name": "03.12 ADMIN bloqueado de marcar DELIVERED (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('ADMIN não pode marcar entrega no lugar do cliente', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order1Id}}/deliver"
+          }
+        },
+        {
+          "name": "03.13 Cliente B bloqueado de marcar DELIVERED em pedido de Cliente A (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Outro cliente não pode marcar entrega', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userBToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order1Id}}/deliver"
+          }
+        },
+        {
+          "name": "03.14 Cliente A não pode marcar DELIVERED em pedido PENDING (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Pedido fora de SHIPPED rejeita entrega', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}/deliver"
+          }
+        },
+        {
+          "name": "03.15 Cliente A Marca Pedido 1 como DELIVERED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cliente titular conclui entrega (SHIPPED -> DELIVERED)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('DELIVERED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order1Id}}/deliver"
+          }
+        },
+        {
+          "name": "03.15a Cliente A não pode repetir DELIVERED em pedido já entregue (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Repetição de entrega retorna 409', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order1Id}}/deliver"
+          }
+        },
+        {
+          "name": "03.16 ADMIN não pode cancelar pedido DELIVERED (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento de pedido DELIVERED é proibido', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order1Id}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - US3 Cancelamento Integral, Estorno Simulado e Estoque",
+      "item": [
+        {
+          "name": "04.1 Criar Pagamento não confirmado para Pedido 2 (PENDING)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento 2 criado em AWAITING_CONFIRMATION', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('payment2Id', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{order2Id}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "04.2 Tentativa de cancelamento parcial via body rejeitada (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento parcial via body é proibido', function () { pm.response.to.have.status(400); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"itemIds\": [\"item-qualquer\"]\n}"},
+            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+          }
+        },
+        {
+          "name": "04.3 Tentativa de cancelamento parcial via rota de item rejeitada (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento parcial via rota de item é proibido', function () { pm.response.to.have.status(400); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}/items/item-qualquer/cancel"
+          }
+        },
+        {
+          "name": "04.4 Cliente B não pode cancelar Pedido 2 de Cliente A (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Terceiro não pode cancelar pedido', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userBToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+          }
+        },
+        {
+          "name": "04.5 Cliente A Cancela Pedido 2 (PENDING -> CANCELED, Payment -> CANCELED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido PENDING e pagamento não confirmado vão para CANCELED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('CANCELED');",
+                  "  pm.expect(d.payment.status).to.eql('CANCELED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+          }
+        },
+        {
+          "name": "04.6 Verificar estoque Produto 1 restaurado 1x (17 -> 18)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 1 restaurado para 18', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(18);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product1Id}}"}
+        },
+        {
+          "name": "04.7 Segundo cancelamento em Pedido 2 já CANCELED é proibido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Recancelamento de pedido CANCELED é proibido', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+          }
+        },
+        {
+          "name": "04.8 Confirmar pagamento em Pedido 2 já CANCELED é proibido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Pedido cancelado não pode ser pago', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "late-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{payment2Id}}/confirm"
+          }
+        },
+        {
+          "name": "04.8a Adicionar Produto 1 (qty 2) para cenário PENDING sem pagamento",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Item adicionado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product1Id}}\",\n  \"quantity\": 2\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "04.8b Checkout Pedido PENDING sem pagamento (P1: 18 -> 16)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido PENDING sem pagamento criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('orderPendingNoPayId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "04.8c ADMIN cancela Pedido PENDING sem pagamento",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN cancela pedido PENDING sem pagamento', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('CANCELED');",
+                  "  pm.expect(d.payment).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPendingNoPayId}}/cancel"
+          }
+        },
+        {
+          "name": "04.8d Verificar estoque Produto 1 restaurado (16 -> 18)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 1 voltou para 18', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(18);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product1Id}}"}
+        },
+        {
+          "name": "04.8e Criar pagamento em pedido já CANCELED é proibido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Criação de pagamento em pedido CANCELED retorna 409', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{orderPendingNoPayId}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "04.8f ADMIN não pode estornar pagamento CANCELED (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Estorno de pagamento CANCELED retorna 409', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/{{payment2Id}}/refund"
+          }
+        },
+        {
+          "name": "04.8g Cancelar via rota de pagamento já CANCELED é proibido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Recancelamento via pagamento retorna 409', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/payments/{{payment2Id}}/cancel"
+          }
+        },
+        {
+          "name": "04.9 Adicionar Produto 2 (qty 3) para cenário PAID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Item adicionado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product2Id}}\",\n  \"quantity\": 3\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "04.10 Checkout Pedido PAID (P2: 10 -> 7)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido para cenário PAID criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('orderPaidId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "04.11 Criar Pagamento do Pedido PAID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('paymentPaidId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{orderPaidId}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "04.12 Confirmar Pagamento do Pedido PAID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido PAID confirmado', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.orderStatus).to.eql('PAID');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "idem-paid-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{paymentPaidId}}/confirm"
+          }
+        },
+        {
+          "name": "04.13 Cliente A bloqueado de cancelar pedido PAID (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cliente não pode cancelar pedido PAID', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPaidId}}/cancel"
+          }
+        },
+        {
+          "name": "04.13a Cliente A não pode marcar DELIVERED em pedido PAID (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Entrega em pedido PAID é rejeitada', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPaidId}}/deliver"
+          }
+        },
+        {
+          "name": "04.14 ADMIN não pode estornar pagamento PAID antes de cancelar (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Estorno fora de REFUND_PENDING é rejeitado', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/{{paymentPaidId}}/refund"
+          }
+        },
+        {
+          "name": "04.15 ADMIN Cancela Pedido PAID -> CANCELED + REFUND_PENDING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN cancela pedido PAID e pagamento vai para REFUND_PENDING', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('CANCELED');",
+                  "  pm.expect(d.payment.status).to.eql('REFUND_PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPaidId}}/cancel"
+          }
+        },
+        {
+          "name": "04.16 Verificar estoque Produto 2 restaurado (7 -> 10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 2 restaurado para 10', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product2Id}}"}
+        },
+        {
+          "name": "04.17 USER bloqueado de confirmar estorno simulado (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('USER não pode confirmar estorno simulado', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/{{paymentPaidId}}/refund"
+          }
+        },
+        {
+          "name": "04.18 ADMIN Confirma Estorno Simulado (REFUND_PENDING -> REFUNDED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estorno simulado confirmado para REFUNDED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('REFUNDED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/{{paymentPaidId}}/refund"
+          }
+        },
+        {
+          "name": "04.19 ADMIN Repete Estorno Simulado (Idempotente sem alterar estoque)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirmação repetida de estorno é idempotente', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('REFUNDED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/{{paymentPaidId}}/refund"
+          }
+        },
+        {
+          "name": "04.20 Verificar estoque Produto 2 permanece 10 após estorno",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 2 não foi duplicado após REFUNDED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product2Id}}"}
+        },
+        {
+          "name": "04.21 Adicionar Produto 2 (qty 2) para cenário PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Item adicionado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product2Id}}\",\n  \"quantity\": 2\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "04.22 Checkout Pedido PACKING (P2: 10 -> 8)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido PACKING criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('orderPackingId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "04.23 Criar Pagamento Pedido PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('paymentPackingId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{orderPackingId}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "04.24 Confirmar Pagamento Pedido PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Pagamento confirmado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "idem-pack-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{paymentPackingId}}/confirm"
+          }
+        },
+        {
+          "name": "04.25 ADMIN Avança Pedido para PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido em PACKING', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('PACKING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"PACKING\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{orderPackingId}}/status"
+          }
+        },
+        {
+          "name": "04.26 Cliente A bloqueado de cancelar pedido PACKING (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cliente não pode cancelar em PACKING', function () { pm.response.to.have.status(403); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPackingId}}/cancel"
+          }
+        },
+        {
+          "name": "04.27 ADMIN Cancela Pedido PACKING -> CANCELED + REFUND_PENDING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ADMIN cancela pedido PACKING', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.status).to.eql('CANCELED');",
+                  "  pm.expect(d.payment.status).to.eql('REFUND_PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderPackingId}}/cancel"
+          }
+        },
+        {
+          "name": "04.28 Verificar estoque Produto 2 restaurado em PACKING (8 -> 10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque de Produto 2 restaurado para 10', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product2Id}}"}
+        },
+        {
+          "name": "04.29 Adicionar Produto 2 (qty 1) para cenário SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Item adicionado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"productId\": \"{{product2Id}}\",\n  \"quantity\": 1\n}"},
+            "url": "{{baseUrl}}/cart/items"
+          }
+        },
+        {
+          "name": "04.30 Checkout Pedido SHIPPED (P2: 10 -> 9)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pedido SHIPPED criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('orderShippedId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deliveryAddress\": {\n    \"recipientName\": \"Cliente A\",\n    \"zipCode\": \"80010-000\",\n    \"street\": \"Rua das Flores\",\n    \"number\": \"123\",\n    \"neighborhood\": \"Centro\",\n    \"city\": \"Curitiba\",\n    \"state\": \"PR\",\n    \"country\": \"Brasil\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "04.31 Criar Pagamento Pedido SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pagamento criado', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('paymentShippedId', pm.response.json().data.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"orderId\": \"{{orderShippedId}}\"\n}"},
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        {
+          "name": "04.32 Confirmar Pagamento Pedido SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Pagamento confirmado', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userAToken}}"},
+              {"key": "Idempotency-Key", "value": "idem-ship-{{runSuffix}}"}
+            ],
+            "url": "{{baseUrl}}/payments/{{paymentShippedId}}/confirm"
+          }
+        },
+        {
+          "name": "04.33 ADMIN Avança Pedido para PACKING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Pedido em PACKING', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"PACKING\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{orderShippedId}}/status"
+          }
+        },
+        {
+          "name": "04.34 ADMIN Avança Pedido para SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": ["pm.test('Pedido em SHIPPED', function () { pm.response.to.have.status(200); });"]}
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"SHIPPED\"\n}"},
+            "url": "{{baseUrl}}/admin/orders/{{orderShippedId}}/status"
+          }
+        },
+        {
+          "name": "04.35 ADMIN bloqueado de cancelar pedido SHIPPED (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento de pedido SHIPPED é proibido', function () { pm.response.to.have.status(409); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/{{orderShippedId}}/cancel"
+          }
+        },
+        {
+          "name": "04.36 Verificar estoque Produto 2 permanece 9 após tentativa em SHIPPED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Estoque não restaurado para pedido SHIPPED', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.stock).to.eql(9);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {"method": "GET", "url": "{{baseUrl}}/products/{{product2Id}}"}
+        },
+        {
+          "name": "04.37 ADMIN estorno de pagamento inexistente retorna 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Estorno de pagamento inexistente retorna 404', function () { pm.response.to.have.status(404); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/admin/payments/id-inexistente/refund"
+          }
+        },
+        {
+          "name": "04.38 Cancelamento de pedido inexistente retorna 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento de pedido inexistente retorna 404', function () { pm.response.to.have.status(404); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{baseUrl}}/orders/id-inexistente/cancel"
+          }
+        }
+      ]
+    }
+  ]
+}

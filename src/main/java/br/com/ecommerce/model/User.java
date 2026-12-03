@@ -18,7 +18,6 @@ public class User {
     public String password;
     @Enumerated(EnumType.STRING)
     public Role role = Role.USER;
-    public String tenantId = "default";
     public Instant createdAt = Instant.now();
     public Instant updatedAt = Instant.now();
 }

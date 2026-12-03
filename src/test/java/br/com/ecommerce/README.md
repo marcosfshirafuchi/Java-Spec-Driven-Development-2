@@ -8,36 +8,46 @@ Validar o comportamento funcional, regras de negócio, contratos REST, seguranç
 
 ## Funcionalidades Existentes
 - **`EcommerceApplicationTests`**:
-  - `projectSkeleton()`: único método `@Test`, executa `assertTrue(true)`.
+  - `projectSkeleton()`: teste unitário básico (`assertTrue(true)`).
+- **Testes Unitários (`unit/`)**:
+  - `DeliveryAddressValidationUnitTest` (`10` testes): Bean Validation de `CheckoutRequest` e `DeliveryAddressInput`.
+  - `OrderLifecycleUnitTest` (`21` testes): matriz completa de transições administrativas (`OrderStatus.canTransitionToAdmin`), confirmação de entrega (`canDeliver`) e permissões de cancelamento (`isCancelableBy`).
+  - `OrderCancellationUnitTest` (`3` testes): restauração de estoque (`restoresStockOnCancel`) e transições de `PaymentStatus` no cancelamento/estorno.
+- **Testes de Integração e Concorrência (`integration/`)**:
+  - `CheckoutAndAddressIntegrationTest` (`6` testes): checkout com/sem complemento, normalização, falhas atômicas de validação, ausência de `tenantId`, listagem própria sem paginação (`FR-009`) e imutabilidade do `DeliveryAddress`.
+  - `OrderLifecycleAndAdminIntegrationTest` (`3` testes): pagamento, RBAC admin, listagem filtrada/paginada/ordenada com fallback de limites, consulta por ID, avanço `PAID → PACKING → SHIPPED`, entrega exclusiva pelo titular (`DELIVERED`) e bloqueio de transições inválidas.
+  - `OrderCancellationAndRefundIntegrationTest` (`7` testes): cancelamento em `PENDING`/`PAID`/`PACKING`, bloqueio em `SHIPPED`/`DELIVERED`/`CANCELED`, proibição de cancelamento parcial, estorno simulado idempotente por `ADMIN` e casos `404`/`409`.
+  - `OrderConcurrencyIntegrationTest` (`4` testes): corrida de checkout na última unidade, cancelamento duplo simultâneo, corrida `confirm` vs. `cancel` e `create payment` vs. `cancel`.
+- **Suporte (`support/TestDataHelper`) e Config (`src/test/resources/application.yml`)**:
+  - Banco H2 em memória (`jdbc:h2:mem:ecommerce-test`), `ddl-auto: create-drop`, `open-in-view: false`, `app.admin-seed.enabled: false` (zero containers/Docker).
 
 ## Dependências Internas e Externas
-- **Internas**: nenhuma classe de produção é importada ou exercitada atualmente.
+- **Internas**: `br.com.ecommerce.{model,repository,service,controller,config}`.
 - **Externas** (declaradas no `pom.xml` com escopo `test`):
   - `org.springframework.boot:spring-boot-starter-test` (JUnit 5, Mockito, AssertJ, MockMvc)
   - `org.springframework.security:spring-security-test`
 
 ## Módulos Relacionados
-- Todos os pacotes sob `src/main/java/br/com/ecommerce` (alvos futuros de teste).
+- Todos os pacotes sob `src/main/java/br/com/ecommerce`.
 - `pom.xml` (execução via `mvn test`).
+- `postman/` (suíte de caixa preta ponta a ponta contra o servidor local).
 
 ## Pontos de Entrada
-- `EcommerceApplicationTests` executado pelo Maven Surefire (`mvn test`).
+- Execução via Maven Surefire (`mvn test` dentro de `ecommerce-springboot/`).
 
 ## Fluxos Importantes
-- Execução verificada em ambiente local: `mvn test` executa 1 teste (`EcommerceApplicationTests`), com 0 falhas, 0 erros e 0 ignorados.
+- Execução verificada em ambiente local: `mvn test` executa `55` testes (`0` falhas, `0` erros, `0` ignorados).
 
 ## Arquivos Críticos
-- `EcommerceApplicationTests.java`
+- `support/TestDataHelper.java`
+- `unit/DeliveryAddressValidationUnitTest.java`, `unit/OrderLifecycleUnitTest.java`, `unit/OrderCancellationUnitTest.java`
+- `integration/CheckoutAndAddressIntegrationTest.java`, `integration/OrderLifecycleAndAdminIntegrationTest.java`, `integration/OrderCancellationAndRefundIntegrationTest.java`, `integration/OrderConcurrencyIntegrationTest.java`
+- `src/test/resources/application.yml`
 
 ## Observações Técnicas e Débitos Identificados
-- **Cobertura funcional nula**: o único teste existente não carrega o contexto Spring (`@SpringBootTest`) nem valida controllers, serviços, segurança ou repositórios.
-- **Dependência de teste não utilizada**: `spring-security-test` está declarada no `pom.xml`, mas nenhum teste utiliza `MockMvc` com suporte de segurança.
-- **Ausência de `src/test/resources/application.yml`**: futuros testes de integração devem evitar poluir o banco H2 local `./data/ecommerce.mv.db`, usando perfil de teste ou H2 em memória.
+- A cobertura atual foca a spec `001-order-lifecycle-delivery-cancellation`; módulos legados de catálogo, autenticação, carrinho e usuários ainda aguardam suítes dedicadas em futuras especificações.
 
 ## Regras Próprias do Módulo (Alinhamento SDD)
-- **Cenários obrigatórios a cobrir conforme definições levantadas**:
-  - Restrição de exclusão de usuário (`DELETE /api/v1/users/{id}`) exclusivamente a `ADMIN` e alteração de senha pelo próprio usuário logado;
-  - Ocultação imediata de produtos `INACTIVE` do catálogo público, associação de produto a múltiplas categorias (N:N) e categorias sem limite de profundidade;
-  - Máquina de estados de pedido (`PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` + `CANCELED`), endereço de entrega compondo `Order`, autorização por papel (`USER` marca `DELIVERED`; `ADMIN` altera demais status), proibição de cancelamento parcial e estorno de estoque apenas antes de `SHIPPED`;
-  - Confirmação de pagamento acionada via endpoint de confirmação.
-- **Pendência do módulo**: definir a pirâmide de testes e cobertura mínima exigida por especificação, além da configuração isolada de banco de testes.
+- **Execução sem container**: manter testes integrados em H2 em memória isolado (`src/test/resources/application.yml`) sem poluir `./data/ecommerce.mv.db`.
+- **Cobertura obrigatória da Spec 001**: validada integralmente tanto em caixa branca (`55` testes JUnit 5) quanto em caixa preta (`postman/`).
+- **Pendência para futuras specs**: cobrir evoluções futuras de catálogo (N:N, `INACTIVE`), exclusão restrita de usuários e eventual `/auth/refresh`.

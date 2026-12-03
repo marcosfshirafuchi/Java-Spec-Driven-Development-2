@@ -14,6 +14,7 @@ Definir porta HTTP, conexão com banco H2 local em arquivo, comportamento do Hib
   - `spring.jpa.open-in-view`: `false`
   - `spring.h2.console`: `enabled: true`, `path: /h2-console`
   - `app.jwt-secret`: `${JWT_SECRET:change-this-development-only-secret-32-characters-minimum}`
+  - `app.admin-seed`: `enabled: ${ADMIN_SEED_ENABLED:true}`, `name: Administrador`, `email: ${ADMIN_EMAIL:admin@ecommerce.local}`, `password: ${ADMIN_PASSWORD:Admin@123}`
 
 ## Dependências Internas e Externas
 - **Consumidores internos**:
@@ -44,4 +45,4 @@ Carregado automaticamente pelo `SpringApplication` no startup (`EcommerceApplica
 
 ## Regras Próprias do Módulo (Alinhamento SDD)
 - **Execução local sem Docker**: manter configuração padrão apontando para H2 em arquivo (`./data/ecommerce.mv.db`) e `spring.jpa.open-in-view: false`.
-- **Pendências do módulo**: definir configuração de origens CORS para o front-end consumidor, criação de perfis (`dev`, `test`, `prod`), adoção ou não de scripts Flyway/Liquibase no lugar de `ddl-auto: update` e eventuais propriedades para bootstrap do primeiro `ADMIN`.
+- **Pendências do módulo**: definir configuração de origens CORS para o front-end consumidor, criação de perfis (`dev`, `test`, `prod`) e adoção ou não de scripts Flyway/Liquibase no lugar de `ddl-auto: update` + `SchemaCompatibilityConfig`.

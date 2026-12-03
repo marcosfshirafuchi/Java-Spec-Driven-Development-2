@@ -21,10 +21,11 @@ public class Product {
     public int stock = 0;
     @Enumerated(EnumType.STRING)
     public ProductStatus status = ProductStatus.ACTIVE;
-    public String tenantId = "default";
     @ManyToOne(optional = false)
     @JoinColumn(name = "category_id")
     public Category category;
+    @Version
+    public Long version;
     public Instant createdAt = Instant.now();
     public Instant updatedAt = Instant.now();
 }

@@ -4,7 +4,7 @@
 
 **Criado em**: 2026-12-02
 
-**Status**: Rascunho (Draft)
+**Status**: Implementado e Validado
 
 **Entrada**: Descrição do usuário: "Ciclo de vida completo de pedidos (PENDING, PAID, PACKING, SHIPPED, DELIVERED, CANCELED), endereço de entrega como entidade DeliveryAddress em composição One-to-One imutável com Order, permissões de alteração de status por papel, gerenciamento administrativo paginado/ordenado/filtrado, cancelamento integral com estorno simulado (CANCELED / REFUND_PENDING / REFUNDED) e restauração única de estoque para PENDING, PAID e PACKING, em loja única."
 

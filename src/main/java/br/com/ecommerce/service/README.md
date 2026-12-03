@@ -15,16 +15,21 @@ Implementar os casos de uso da aplicação entre a camada REST (`controller`) e 
   - CRUD completo de `Category` (com vínculo opcional `parentId`) e `Product` (preço, estoque, SKU, status `ACTIVE` por padrão, categoria obrigatória).
   - `products(page, limit, search, categoryId)`: busca todos os produtos no banco, filtra em memória por substring case-insensitive no nome e `categoryId`, e pagina (`limit` limitado entre 1 e 100).
 - **`CartService`**:
-  - Armazena carrinhos em `ConcurrentHashMap<String, String>` serializados em JSON com `ObjectMapper` sob chave `"cart:default:" + user`.
+  - Armazena carrinhos em `ConcurrentHashMap<String, String>` serializados em JSON com `ObjectMapper` sob chave `"cart:" + user` (single-tenant).
   - `get`, `add` (valida produto existente, `ProductStatus.ACTIVE` e `stock >= existing + quantity`), `remove` (por `productId`), `clear`.
 - **`OrderService`**:
-  - `list(user)`: lista pedidos do usuário via `PurchaseOrderRepository.findByUserId`.
-  - `find(id)`: busca pedido ou lança `404`.
-  - `checkout(userId)` (`@Transactional`): lê itens do `CartService`, verifica usuário e cada produto (status `ACTIVE` e estoque suficiente), debita `p.stock`, cria `PurchaseOrder` + `OrderItem`s, calcula `totalValue`, executa `orders.saveAndFlush(order)` e limpa o carrinho.
+  - Define DTOs explícitos (`DeliveryAddressInput`, `CheckoutRequest`, `AdminOrderStatusUpdate`, `OrderResponse`, `DeliveryAddressResponse`, `OrderItemResponse`, `PaymentSummaryResponse`).
+  - `list(userId)` (`@Transactional(readOnly = true)`): lista todos os pedidos do usuário em ordem decrescente de criação sem paginação/filtros (`FR-009`).
+  - `listAdminOrders(...)` e `findAdminOrder(id)` (`@Transactional(readOnly = true)`): listagem paginada (`1..100`), ordenada por whitelist e filtrável por `userId` e `status`, além de consulta por ID.
+  - `checkout(userId, CheckoutRequest)` (`@Transactional`): exige `DeliveryAddress` válido, trava produtos por `productId` em ordem determinística (`findByIdForUpdate`), valida status `ACTIVE` e estoque, debita estoque, cria `PurchaseOrder` (`PENDING`) + `DeliveryAddress` imutável + `OrderItem`s e limpa o carrinho.
+  - `updateAdminStatus(orderId, targetStatus)` (`@Transactional`): restringe avanço administrativo a `PAID → PACKING → SHIPPED`.
+  - `markDelivered(orderId, userId, role)` (`@Transactional`): permite exclusivamente ao titular `USER` marcar `SHIPPED → DELIVERED`.
+  - `cancelOrder(orderId, requesterId, role, body)` (`@Transactional`): proíbe cancelamento parcial (`body` não vazio), trava `PurchaseOrder`, valida permissão (`PENDING` para titular/`ADMIN`; `PAID`/`PACKING` apenas `ADMIN`), bloqueia `SHIPPED`/`DELIVERED`/`CANCELED`, restaura estoque uma única vez em ordem determinística de `productId`, atualiza pedido para `CANCELED` e pagamento para `CANCELED` (não confirmado) ou `REFUND_PENDING` (confirmado).
 - **`PaymentService`**:
-  - `create(orderId, userId)`: verifica ownership do pedido e retorna pagamento existente para `orderId` ou cria novo (`"AWAITING_CONFIRMATION"`).
-  - `confirm(id, userId, key)` (`@Transactional`): exige `Idempotency-Key` não vazia, retorna imediatamente se já `"PAID"`, rejeita se `"CANCELED"`, e atualiza pagamento e pedido para `PAID`.
-  - `cancel(id, userId)` (`@Transactional`): rejeita se já `"PAID"`; caso contrário marca pagamento e pedido como cancelados e estorna `item.product.stock += item.quantity`.
+  - `create(orderId, userId)` (`@Transactional`): adquire lock em `PurchaseOrder` (`findByIdForUpdate`), valida ownership e status `PENDING`, criando `PaymentStatus.AWAITING_CONFIRMATION` ou retornando o existente.
+  - `confirm(id, userId, key)` (`@Transactional`): exige `Idempotency-Key` não vazia, adquire locks na ordem `PurchaseOrder → Payment`, retorna idempotentemente se já `PAID` (e pedido não `CANCELED`), rejeita fora de `PENDING`/`AWAITING_CONFIRMATION`, grava `idempotencyKey` e atualiza pagamento e pedido para `PAID`.
+  - `cancel(id, userId, role)` (`@Transactional`): busca `Payment` e delega ao fluxo atômico `OrderService.cancelOrder`.
+  - `confirmRefund(id)` (`@Transactional`): trava `Payment` (`findByIdForUpdate`) e transiciona `REFUND_PENDING → REFUNDED` de forma idempotente sem alterar estoque.
 - **`UserService`**:
   - `get`, `update` (atualiza `name`, `email`, `password` com re-hash se não branco), `delete`, todos protegidos por `check(id, requester, role)` permitindo apenas o próprio usuário ou `"ADMIN"`.
 
@@ -48,12 +53,13 @@ Implementar os casos de uso da aplicação entre a camada REST (`controller`) e 
 Métodos públicos das classes `@Service`: `AuthService`, `CatalogService`, `CartService`, `OrderService`, `PaymentService` e `UserService`.
 
 ## Fluxos Importantes
-1. **Checkout Transacional** (`OrderService.checkout`): único fluxo com múltiplas gravações coordenadas entre `ProductRepository`, `PurchaseOrderRepository` e limpeza de estado em `CartService`.
-2. **Estorno de Estoque** (`PaymentService.cancel`): percorre `p.order.items`, incrementa `item.product.stock` e persiste via `PurchaseOrderRepository` / `PaymentRepository` dentro de `@Transactional`.
+1. **Checkout Transacional** (`OrderService.checkout`): trava produtos em ordem determinística de `productId`, deduz estoque, cria `PurchaseOrder` + `DeliveryAddress` imutável e limpa estado em `CartService`.
+2. **Cancelamento Integral e Restauração de Estoque** (`OrderService.cancelOrder`): adquire locks na ordem `PurchaseOrder → Product (por id) → Payment`, restaura estoque 1x para `PENDING`/`PAID`/`PACKING` e ajusta `PaymentStatus`.
+3. **Confirmação e Estorno de Pagamento** (`PaymentService.confirm` / `confirmRefund`): `confirm` segue a mesma hierarquia `PurchaseOrder → Payment` para evitar deadlocks com `cancelOrder`; `confirmRefund` conclui `REFUND_PENDING → REFUNDED`.
 
 ## Arquivos Críticos
-- `OrderService.java` (checkout e baixa de estoque)
-- `PaymentService.java` (confirmação e estorno de estoque)
+- `OrderService.java` (checkout, ciclo de vida, listagem admin e cancelamento)
+- `PaymentService.java` (criação, confirmação, delegação de cancelamento e estorno simulado)
 - `AuthService.java` (autenticação e emissão JWT)
 - `CartService.java` (estado volátil do carrinho)
 - `CatalogService.java`, `UserService.java`, `ApiException.java`
@@ -61,27 +67,16 @@ Métodos públicos das classes `@Service`: `AuthService`, `CatalogService`, `Car
 ## Observações Técnicas e Débitos Identificados
 - **Filtragem em memória no catálogo**: `CatalogService.products` executa `products.findAll()` e filtra/pagina em memória, ignorando o método paginado `ProductRepository.findByNameContainingIgnoreCase`.
 - **Estado em memória no carrinho**: `CartService` usa `ConcurrentHashMap`, perdendo todos os carrinhos a cada reinicialização. Além disso, `CartService.remove(user, id)` remove por `productId`, apesar da rota chamar o parâmetro de `itemId`.
-- **Risco de `LazyInitializationException`**: `OrderService.list(user)` não possui `@Transactional` nem fetch join, enquanto `PurchaseOrder.items` é `LAZY` e `open-in-view` é `false`.
-- **Acoplamento em `PaymentService`**: injeta tanto `OrderService` quanto `PurchaseOrderRepository` e modifica `item.product.stock` diretamente em vez de delegar a um serviço de catálogo/estoque.
-- **Ausência de controle de concorrência**: não há lock otimista (`@Version`) ou pessimista ao decrementar/estornar `Product.stock`.
-- **Idempotência superficial**: `PaymentService.confirm` valida apenas que `Idempotency-Key` não é vazia, sem armazenar ou comparar a chave recebida; a idempotência efetiva depende apenas do estado `"PAID"`.
+- **Idempotência por estado em `PaymentService.confirm`**: grava `Payment.idempotencyKey`, mas não rejeita quando uma chamada repetida em pagamento já `PAID` envia outra `Idempotency-Key`.
 - **Refresh token sem uso e sem bloqueio**: `AuthService` emite `refreshToken`, mas não o persiste nem há serviço de renovação.
 - **Validação incompleta**: `UserService.UpdateUser` não tem `@Email` nem `@Size` em `password`; `CatalogService.saveProduct` não verifica previamente unicidade de `sku` (depende de erro SQL 409).
 - **Acoplamento com `config`**: `ApiException` está neste pacote e é importada por `config.ErrorHandler`.
 
 ## Regras Próprias do Módulo (Alinhamento SDD)
-- **Single-tenant (`CartService` e demais serviços)**: remover o prefixo `"cart:default:"` e qualquer lógica ligada a `tenantId`.
-- **`CatalogService`**:
-  - Suportar hierarquia de categorias sem limite de profundidade (`parent`);
-  - Permitir que um produto pertença a múltiplas categorias (N:N);
-  - Garantir que produtos `INACTIVE` sejam removidos imediatamente das listagens/buscas públicas do catálogo.
-- **`UserService`**:
-  - Restringir `delete` exclusivamente ao papel `ADMIN` (usuário não pode deletar a própria conta);
-  - Permitir que o usuário logado altere a própria senha *(pendente definir se exige senha atual)*.
-- **`OrderService` e `PaymentService`**:
-  - Suportar o fluxo de status `PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` (+ `CANCELED`), restringindo `DELIVERED` ao cliente titular e `PACKING`/`SHIPPED` ao `ADMIN`;
-  - Associar a entidade de endereço de entrega ao `PurchaseOrder` no checkout;
-  - Proibir cancelamento parcial de itens (apenas cancelamento total do pedido);
-  - Restaurar estoque **somente** se o pedido ainda não tiver sido marcado como `SHIPPED` e estiver em `PACKING` ou `PENDING`;
-  - Manter confirmação de pagamento acionada diretamente pela rota chamada pelo front-end.
-- **Pendências do módulo**: definir regra de cancelamento/reembolso de pedido já pago (`REFUNDED` vs `CANCELED`), persistência do carrinho no H2 vs memória, estratégia de concorrência em estoque, persistência de `Idempotency-Key`, expiração de pedidos `PENDING` e *soft delete* de produtos/usuários com pedidos.
+- **Já implementado via Spec 001**:
+  - Single-tenant em `CartService` (`"cart:"`) e remoção de `tenantId`;
+  - Ciclo completo de `OrderService` (`PENDING` → `PAID` → `PACKING` → `SHIPPED` → `DELIVERED` + `CANCELED`), `DeliveryAddress` imutável, listagem admin paginada/filtrável, proibição de cancelamento parcial, restauração única de estoque para `PENDING`/`PAID`/`PACKING`, e estorno simulado (`REFUND_PENDING` → `REFUNDED`) em `PaymentService`.
+- **Pendente de futuras specs**:
+  - **`CatalogService`**: hierarquia ilimitada em consultas, relação N:N `Product`/`Category` e ocultação imediata de produtos `INACTIVE`;
+  - **`UserService`**: restringir `delete` exclusivamente a `ADMIN`;
+  - Persistência do carrinho no H2, expiração de pedidos `PENDING`, *soft delete* e validação estrita de `Idempotency-Key`.

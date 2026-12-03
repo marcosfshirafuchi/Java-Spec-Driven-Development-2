@@ -21,7 +21,13 @@ Concentrar as configurações transversais de segurança HTTP/JWT e o tratamento
 2. **`ErrorHandler`** (`@RestControllerAdvice`):
    - Trata `ApiException` retornando o `HttpStatus` da exceção e corpo `{"error": {"message": ..., "code": ...}}`;
    - Trata `MethodArgumentNotValidException` retornando `400 Bad Request` com lista de erros de campo em `"details"`;
-   - Trata `DataIntegrityViolationException` retornando `409 Conflict` com mensagem `"Conflito de integridade no banco de dados"`.
+   - Trata `HttpMessageNotReadableException` e `MethodArgumentTypeMismatchException` retornando `400 Bad Request`;
+   - Trata `AccessDeniedException` retornando `403 Forbidden`;
+   - Trata `DataIntegrityViolationException` e `ConcurrencyFailureException` retornando `409 Conflict`.
+3. **`AdminSeedConfig`** (`@ConditionalOnProperty(name = "app.admin-seed.enabled", havingValue = "true")`):
+   - Provisiona no startup um usuário `Role.ADMIN` local padrão (`admin@ecommerce.local` / `Admin@123`) caso não exista no banco.
+4. **`SchemaCompatibilityConfig`**:
+   - Executa via `SmartInitializingSingleton` a compatibilização idempotente de bancos H2 locais legados: converte `ORDERS.STATUS` e `PAYMENTS.STATUS` de `ENUM` legado para `VARCHAR(32)` e remove colunas obsoletas `TENANT_ID` em `USERS`, `PRODUCTS` e `ORDERS`.
 
 ## Dependências Internas e Externas
 - **Internas**:
@@ -48,17 +54,19 @@ Concentrar as configurações transversais de segurança HTTP/JWT e o tratamento
 ## Arquivos Críticos
 - `SecurityConfig.java`
 - `ErrorHandler.java`
+- `AdminSeedConfig.java`
+- `SchemaCompatibilityConfig.java`
 
 ## Observações Técnicas e Débitos Identificados
 - **Violação de camada (`config` -> `service`)**: `ErrorHandler` depende diretamente de `br.com.ecommerce.service.ApiException`. Idealmente, `ApiException` deveria ficar em um pacote neutro de exceções compartilhadas.
 - **Brecha de validação de tipo de token JWT**: `jwtAuthConverter()` e `jwtDecoder()` não verificam a claim `"type"` emitida por `AuthService`. Assim, um `refreshToken` (validade de 7 dias) é aceito como token de acesso nas rotas protegidas.
 - **Rota `/actuator/health` órfã**: liberada em `SecurityConfig`, mas `spring-boot-starter-actuator` não está declarado no `pom.xml`.
-- **Cobertura parcial no `ErrorHandler`**: exceções como `AccessDeniedException` (de `@PreAuthorize`), `HttpMessageNotReadableException`, `InvalidDataAccessApiUsageException` (ex.: `orderId` nulo em `PaymentController.create`) e `IllegalStateException` não são capturadas pelo `ErrorHandler`, caindo no handler padrão do Spring Boot.
+- **Cobertura ampliada no `ErrorHandler`**: `400` (`HttpMessageNotReadableException`, `MethodArgumentTypeMismatchException`, `MethodArgumentNotValidException`), `403` (`AccessDeniedException`) e `409` (`DataIntegrityViolationException`, `ConcurrencyFailureException`) já são tratados; exceções não mapeadas continuam no handler padrão do Spring Boot.
 - **Segredo JWT e H2 Console**: `app.jwt-secret` tem valor padrão de desenvolvimento e `/h2-console/**` está aberto sem autenticação; inadequado para produção.
 
 ## Regras Próprias do Módulo (Alinhamento SDD)
 - **Autorização por papel (`ROLE_USER` vs `ROLE_ADMIN`)**:
-  - A exclusão de conta (`DELETE /api/v1/users/{id}`) deve ser restrita exclusivamente a `ROLE_ADMIN` (usuário comum não pode deletar a própria conta);
-  - Operações administrativas de mudança de status de pedido (`PACKING`, `SHIPPED`) são exclusivas de `ROLE_ADMIN`, enquanto o cliente (`ROLE_USER`) marca o pedido como recebido (`DELIVERED`).
-- **Single-tenant**: não haverá extração ou validação de `tenantId` em filtros ou claims JWT.
-- **Pendências do módulo**: definir política de CORS para o front-end consumidor, validar claim `type == "access"` no JWT, completar mapeamentos de erro (`403`/`400`/`500`) no `ErrorHandler` e definir perfilamento de `/h2-console` e `/actuator/health`.
+  - Operações administrativas de mudança de status de pedido (`PACKING`, `SHIPPED`), listagem/consulta administrativa de pedidos e confirmação de estorno simulado (`REFUNDED`) são exclusivas de `ROLE_ADMIN`, enquanto o cliente titular (`ROLE_USER`) marca o pedido como recebido (`DELIVERED`);
+  - Restrição de exclusão de conta (`DELETE /api/v1/users/{id}`) exclusivamente a `ROLE_ADMIN` permanece pendente de futura spec.
+- **Single-tenant**: nenhuma extração ou validação de `tenantId` existe em filtros ou claims JWT.
+- **Pendências do módulo**: definir política de CORS para o front-end consumidor, validar claim `type == "access"` no JWT e definir perfilamento de `/h2-console` e `/actuator/health`.
