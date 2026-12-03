@@ -6,6 +6,7 @@ Este diretório concentra a documentação oficial de arquitetura e negócio do 
 
 - [Arquitetura do Sistema](./architecture.md): visão arquitetural, camadas, padrões, regras arquiteturais, convenções técnicas, fluxos entre módulos, dependências críticas, riscos/débitos técnicos, diretrizes evolutivas e alinhamentos/pendências técnicas levantados em entrevista.
 - [Objetivo do Sistema](./objetivo-do-sistema.md): propósito, problemas resolvidos, atores, funcionalidades centrais, fluxos de negócio, visão de produto, decisões de produto definidas em entrevista, lacunas em aberto e contexto operacional.
+- [Ambiente Local de Execução e Testes](./AMBIENTE_LOCAL.md): guia global com versões de Java/Spring Boot, comandos Maven sem wrapper, configuração do H2 local/testes, variáveis de ambiente, portas, execução de JUnit 5/Postman sem Docker e soluções de problemas identificados.
 
 ## Documentação Local por Módulo
 

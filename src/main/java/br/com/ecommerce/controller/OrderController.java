@@ -35,7 +35,7 @@ public class OrderController {
         return Map.of("data", service.markDelivered(id, jwt.getSubject(), jwt.getClaimAsString("role")));
     }
 
-    @PostMapping("/{id}/cancel")
+    @DeleteMapping("/{id}")
     public Object cancel(@AuthenticationPrincipal Jwt jwt,
                          @PathVariable String id,
                          @RequestBody(required = false) Map<String, Object> body) {

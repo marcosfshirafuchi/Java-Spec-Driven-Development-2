@@ -23,7 +23,7 @@ Receber requisições HTTP, validar payloads (quando anotados com `@Valid`), ext
   - `GET /` -> `OrderService.list(jwt.getSubject())` (sem paginação ou filtros, `FR-009`)
   - `POST /` (`201 Created`, `@Valid`) -> `OrderService.checkout(jwt.getSubject(), request)`
   - `POST /{id}/deliver` -> `OrderService.markDelivered(id, jwt.getSubject(), role)`
-  - `POST /{id}/cancel` -> `OrderService.cancelOrder(id, jwt.getSubject(), role, body)` (rejeita body não vazio como cancelamento parcial proibido)
+  - `DELETE /{id}` -> `OrderService.cancelOrder(id, jwt.getSubject(), role, body)` (`200 OK` com `{"data": OrderResponse}`; rejeita body não vazio como cancelamento parcial proibido)
   - `POST /{id}/items/{itemId}/cancel` -> sempre lança `ApiException(HttpStatus.BAD_REQUEST)` proibindo cancelamento parcial
 - **`AdminOrderController`** (`/api/v1/admin/orders`, `@PreAuthorize("hasRole('ADMIN')")`):
   - `GET /` (`page=1`, `limit=20`, `sortBy=createdAt`, `sortDir=desc`, `userId`, `status`) -> `OrderService.listAdminOrders(...)`

@@ -27,6 +27,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,7 +106,7 @@ class OrderCancellationAndRefundIntegrationTest {
         assertEquals(8, productRepository.findById(productA.id).orElseThrow().stock);
         assertEquals(4, productRepository.findById(productB.id).orElseThrow().stock);
 
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status", is("CANCELED")))
@@ -116,7 +117,7 @@ class OrderCancellationAndRefundIntegrationTest {
         assertEquals(PaymentStatus.CANCELED, paymentRepository.findById(paymentId).orElseThrow().status);
 
         // Segunda tentativa em pedido já CANCELED é proibida e não altera estoque
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isConflict());
 
@@ -134,7 +135,7 @@ class OrderCancellationAndRefundIntegrationTest {
     void adminCancelsPendingOrderWithoutPaymentAndRestoresStock() throws Exception {
         String orderId = checkoutTwoItems(customer, 3, 2);
 
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status", is("CANCELED")));
@@ -150,7 +151,7 @@ class OrderCancellationAndRefundIntegrationTest {
         confirmPayment(customer, paymentId, "pay-1");
 
         // Cliente não pode cancelar pedido PAID
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isForbidden());
 
@@ -162,7 +163,7 @@ class OrderCancellationAndRefundIntegrationTest {
         assertEquals(6, productRepository.findById(productA.id).orElseThrow().stock);
 
         // ADMIN cancela pedido PAID -> pedido CANCELED, pagamento REFUND_PENDING, estoque restaurado
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status", is("CANCELED")))
@@ -205,12 +206,12 @@ class OrderCancellationAndRefundIntegrationTest {
                 .andExpect(status().isOk());
 
         // Cliente bloqueado em PACKING
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isForbidden());
 
         // ADMIN cancela em PACKING
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status", is("CANCELED")))
@@ -238,7 +239,7 @@ class OrderCancellationAndRefundIntegrationTest {
                 .andExpect(status().isOk());
 
         // Bloqueado em SHIPPED mesmo para ADMIN
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isConflict());
 
@@ -250,7 +251,7 @@ class OrderCancellationAndRefundIntegrationTest {
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isConflict());
 
@@ -268,8 +269,17 @@ class OrderCancellationAndRefundIntegrationTest {
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isConflict());
 
-        // Tentativa de cancelamento parcial via payload -> 400
+        // Cancelamento sem autenticação -> 401
+        mockMvc.perform(delete("/api/v1/orders/" + orderId))
+                .andExpect(status().isUnauthorized());
+
+        // Endpoint legado POST /orders/{id}/cancel removido -> 4xx sem alterar o pedido
         mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+                        .header("Authorization", helper.bearerToken(customer)))
+                .andExpect(status().is4xxClientError());
+
+        // Tentativa de cancelamento parcial via payload -> 400
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(customer))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("itemIds", List.of("item-1")))))
@@ -281,7 +291,7 @@ class OrderCancellationAndRefundIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // Outro cliente não pode cancelar pedido PENDING de terceiros
-        mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + orderId)
                         .header("Authorization", helper.bearerToken(otherCustomer)))
                 .andExpect(status().isForbidden());
 
@@ -294,7 +304,7 @@ class OrderCancellationAndRefundIntegrationTest {
     @Test
     void paymentCancelRouteAndNotFoundOrInvalidRefundCasesAreHandledProperly() throws Exception {
         // IDs inexistentes -> 404
-        mockMvc.perform(post("/api/v1/orders/id-inexistente/cancel")
+        mockMvc.perform(delete("/api/v1/orders/id-inexistente")
                         .header("Authorization", helper.bearerToken(admin)))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/v1/admin/payments/id-inexistente/refund")
@@ -303,7 +313,7 @@ class OrderCancellationAndRefundIntegrationTest {
 
         // Pedido cancelado sem pagamento não aceita criação posterior de pagamento (409)
         String canceledOrderId = checkoutTwoItems(customer, 1, 1);
-        mockMvc.perform(post("/api/v1/orders/" + canceledOrderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + canceledOrderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/payments")
@@ -346,7 +356,7 @@ class OrderCancellationAndRefundIntegrationTest {
         // Estorno rejeitado quando pagamento está CANCELED -> 409
         String pendingOrderId = checkoutTwoItems(customer, 1, 1);
         String pendingPaymentId = createPayment(customer, pendingOrderId);
-        mockMvc.perform(post("/api/v1/orders/" + pendingOrderId + "/cancel")
+        mockMvc.perform(delete("/api/v1/orders/" + pendingOrderId)
                         .header("Authorization", helper.bearerToken(customer)))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/admin/payments/" + pendingPaymentId + "/refund")

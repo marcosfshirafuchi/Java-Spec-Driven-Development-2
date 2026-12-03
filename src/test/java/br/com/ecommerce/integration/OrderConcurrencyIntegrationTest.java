@@ -34,6 +34,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -140,7 +141,7 @@ class OrderConcurrencyIntegrationTest {
         Callable<Integer> cancelTask = () -> {
             ready.countDown();
             start.await();
-            return mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+            return mockMvc.perform(delete("/api/v1/orders/" + orderId)
                             .header("Authorization", helper.bearerToken(customer1)))
                     .andReturn().getResponse().getStatus();
         };
@@ -194,7 +195,7 @@ class OrderConcurrencyIntegrationTest {
         Callable<Integer> adminCancelTask = () -> {
             ready.countDown();
             start.await();
-            return mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+            return mockMvc.perform(delete("/api/v1/orders/" + orderId)
                             .header("Authorization", helper.bearerToken(admin)))
                     .andReturn().getResponse().getStatus();
         };
@@ -256,7 +257,7 @@ class OrderConcurrencyIntegrationTest {
         Callable<Integer> cancelTask = () -> {
             ready.countDown();
             start.await();
-            return mockMvc.perform(post("/api/v1/orders/" + orderId + "/cancel")
+            return mockMvc.perform(delete("/api/v1/orders/" + orderId)
                             .header("Authorization", helper.bearerToken(customer1)))
                     .andReturn().getResponse().getStatus();
         };

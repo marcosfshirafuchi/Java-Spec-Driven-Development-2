@@ -69,7 +69,7 @@ Os atores são definidos pelo enum `br.com.ecommerce.model.Role` (`USER`, `ADMIN
    - Checkout transacional com `DeliveryAddress` obrigatório (entidade One-to-One histórica imutável): valida estoque e status `ACTIVE` sob lock pessimista, debita estoque, cria `PurchaseOrder` (`PENDING`) com `OrderItem`s e limpa o carrinho.
    - Rotas administrativas (`ADMIN`) para listagem paginada/ordenada/filtrável por `userId` e `status`, consulta por ID e transição `PAID` → `PACKING` → `SHIPPED`.
    - Confirmação de recebimento (`SHIPPED` → `DELIVERED`) exclusiva do cliente titular.
-   - Cancelamento integral (`PENDING` por titular ou `ADMIN`; `PAID`/`PACKING` apenas `ADMIN`; proibido em `SHIPPED`/`DELIVERED`/`CANCELED`; cancelamento parcial bloqueado) com restauração única e atômica de estoque.
+   - Cancelamento integral via `DELETE /api/v1/orders/{id}` (`PENDING` por titular ou `ADMIN`; `PAID`/`PACKING` apenas `ADMIN`; proibido em `SHIPPED`/`DELIVERED`/`CANCELED`; cancelamento parcial bloqueado) com restauração única e atômica de estoque.
 6. **Pagamentos Simulados e Estorno (`PaymentController`, `AdminPaymentController`, `PaymentService`)**
    - Criação idempotente (por `orderId`) de pagamento (`PaymentStatus.AWAITING_CONFIRMATION`) para pedido `PENDING` do próprio usuário.
    - Confirmação de pagamento exigindo header `Idempotency-Key`, atualizando `Payment.status` e `PurchaseOrder.status` para `PAID` com lock ordenado (`PurchaseOrder` → `Payment`).

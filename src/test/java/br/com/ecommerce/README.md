@@ -16,8 +16,8 @@ Validar o comportamento funcional, regras de negócio, contratos REST, seguranç
 - **Testes de Integração e Concorrência (`integration/`)**:
   - `CheckoutAndAddressIntegrationTest` (`6` testes): checkout com/sem complemento, normalização, falhas atômicas de validação, ausência de `tenantId`, listagem própria sem paginação (`FR-009`) e imutabilidade do `DeliveryAddress`.
   - `OrderLifecycleAndAdminIntegrationTest` (`3` testes): pagamento, RBAC admin, listagem filtrada/paginada/ordenada com fallback de limites, consulta por ID, avanço `PAID → PACKING → SHIPPED`, entrega exclusiva pelo titular (`DELIVERED`) e bloqueio de transições inválidas.
-  - `OrderCancellationAndRefundIntegrationTest` (`7` testes): cancelamento em `PENDING`/`PAID`/`PACKING`, bloqueio em `SHIPPED`/`DELIVERED`/`CANCELED`, proibição de cancelamento parcial, estorno simulado idempotente por `ADMIN` e casos `404`/`409`.
-  - `OrderConcurrencyIntegrationTest` (`4` testes): corrida de checkout na última unidade, cancelamento duplo simultâneo, corrida `confirm` vs. `cancel` e `create payment` vs. `cancel`.
+  - `OrderCancellationAndRefundIntegrationTest` (`7` testes): cancelamento via `DELETE /api/v1/orders/{id}` em `PENDING`/`PAID`/`PACKING`, bloqueio em `SHIPPED`/`DELIVERED`/`CANCELED`, `401` sem autenticação, verificação de remoção da rota anterior `POST /api/v1/orders/{id}/cancel`, proibição de cancelamento parcial, estorno simulado idempotente por `ADMIN` e casos `404`/`409`.
+  - `OrderConcurrencyIntegrationTest` (`4` testes): corrida de checkout na última unidade, cancelamento duplo simultâneo via `DELETE /api/v1/orders/{id}`, corrida `confirm` vs. `cancel` e `create payment` vs. `cancel`.
 - **Suporte (`support/TestDataHelper`) e Config (`src/test/resources/application.yml`)**:
   - Banco H2 em memória (`jdbc:h2:mem:ecommerce-test`), `ddl-auto: create-drop`, `open-in-view: false`, `app.admin-seed.enabled: false` (zero containers/Docker).
 
@@ -29,14 +29,15 @@ Validar o comportamento funcional, regras de negócio, contratos REST, seguranç
 
 ## Módulos Relacionados
 - Todos os pacotes sob `src/main/java/br/com/ecommerce`.
-- `pom.xml` (execução via `mvn test`).
+- `pom.xml` (execução via `mvn clean verify` ou `mvn test`).
 - `postman/` (suíte de caixa preta ponta a ponta contra o servidor local).
+- `docs/AMBIENTE_LOCAL.md` (procedimentos consolidados de execução local sem Docker).
 
 ## Pontos de Entrada
-- Execução via Maven Surefire (`mvn test` dentro de `ecommerce-springboot/`).
+- Execução via Maven Surefire (`mvn clean verify` ou `mvn test` dentro de `ecommerce-springboot/`).
 
 ## Fluxos Importantes
-- Execução verificada em ambiente local: `mvn test` executa `55` testes (`0` falhas, `0` erros, `0` ignorados).
+- Execução verificada em ambiente local: `mvn clean verify` executa `55` testes (`0` falhas, `0` erros, `0` ignorados).
 
 ## Arquivos Críticos
 - `support/TestDataHelper.java`

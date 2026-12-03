@@ -5,6 +5,7 @@ API RESTful de e-commerce em **Java 21** e **Spring Boot 3.5.6**, organizada em 
 > **Documentação Oficial (Spec-Driven Development)**
 > - [Arquitetura do Sistema](./docs/architecture.md)
 > - [Objetivo do Sistema](./docs/objetivo-do-sistema.md)
+> - [Ambiente Local de Execução e Testes (Sem Docker)](./docs/AMBIENTE_LOCAL.md)
 > - [Guia rápido sem Docker](./README-SEM-DOCKER.md)
 
 ---
@@ -16,12 +17,15 @@ Orquestrar o ciclo de build Maven (`pom.xml`), a execução local sem Docker com
 ## Pré-requisitos e Execução Local (Sem Docker)
 
 - **JDK 21** (configurado em `pom.xml`)
-- **Maven** (`mvn`)
+- **Maven** (`mvn` instalado; o projeto não utiliza Maven Wrapper)
 
 No diretório `ecommerce-springboot/`:
 
 ```bash
-# Executar testes
+# Compilar, executar testes e empacotar (sem Docker)
+mvn clean verify
+
+# Executar apenas os testes
 mvn test
 
 # Iniciar a aplicação localmente
@@ -59,7 +63,7 @@ mvn spring-boot:run
 | `GET`, `POST`, `DELETE` | `/api/v1/cart`, `/api/v1/cart/items`, `/api/v1/cart/items/{itemId}` | Autenticado |
 | `GET`, `POST` | `/api/v1/orders` | Autenticado |
 | `POST` | `/api/v1/orders/{id}/deliver` | Titular (`USER`) |
-| `POST` | `/api/v1/orders/{id}/cancel` | Titular (`PENDING`) ou `ADMIN` (`PENDING`/`PAID`/`PACKING`) |
+| `DELETE` | `/api/v1/orders/{id}` | Titular (`PENDING`) ou `ADMIN` (`PENDING`/`PAID`/`PACKING`) |
 | `POST` | `/api/v1/orders/{id}/items/{itemId}/cancel` | Autenticado (sempre rejeitado com `400`: cancelamento parcial proibido) |
 | `GET` | `/api/v1/admin/orders` e `/api/v1/admin/orders/{id}` | `ADMIN` |
 | `PATCH` | `/api/v1/admin/orders/{id}/status` | `ADMIN` (`PACKING`, `SHIPPED`) |

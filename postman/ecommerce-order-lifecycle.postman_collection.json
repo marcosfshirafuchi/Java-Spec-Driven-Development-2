@@ -907,9 +907,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/{{order1Id}}/cancel"
+            "url": "{{baseUrl}}/orders/{{order1Id}}"
           }
         }
       ]
@@ -955,13 +955,13 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [
               {"key": "Content-Type", "value": "application/json"},
               {"key": "Authorization", "value": "Bearer {{userAToken}}"}
             ],
             "body": {"mode": "raw", "raw": "{\n  \"itemIds\": [\"item-qualquer\"]\n}"},
-            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+            "url": "{{baseUrl}}/orders/{{order2Id}}"
           }
         },
         {
@@ -993,8 +993,41 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{userBToken}}"}],
+            "url": "{{baseUrl}}/orders/{{order2Id}}"
+          }
+        },
+        {
+          "name": "04.4a Cancelamento sem autenticação retorna 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Cancelamento sem JWT retorna 401', function () { pm.response.to.have.status(401); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/orders/{{order2Id}}"
+          }
+        },
+        {
+          "name": "04.4b Endpoint anterior POST /orders/{id}/cancel foi desativado (4xx)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Endpoint anterior POST /cancel não está mais disponível', function () { pm.expect(pm.response.code).to.be.oneOf([404, 405]); });"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
             "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
           }
         },
@@ -1017,9 +1050,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
-            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+            "url": "{{baseUrl}}/orders/{{order2Id}}"
           }
         },
         {
@@ -1052,9 +1085,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
-            "url": "{{baseUrl}}/orders/{{order2Id}}/cancel"
+            "url": "{{baseUrl}}/orders/{{order2Id}}"
           }
         },
         {
@@ -1143,9 +1176,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderPendingNoPayId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderPendingNoPayId}}"
           }
         },
         {
@@ -1331,9 +1364,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderPaidId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderPaidId}}"
           }
         },
         {
@@ -1389,9 +1422,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderPaidId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderPaidId}}"
           }
         },
         {
@@ -1619,9 +1652,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{userAToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderPackingId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderPackingId}}"
           }
         },
         {
@@ -1643,9 +1676,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderPackingId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderPackingId}}"
           }
         },
         {
@@ -1804,9 +1837,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/{{orderShippedId}}/cancel"
+            "url": "{{baseUrl}}/orders/{{orderShippedId}}"
           }
         },
         {
@@ -1856,9 +1889,9 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
-            "url": "{{baseUrl}}/orders/id-inexistente/cancel"
+            "url": "{{baseUrl}}/orders/id-inexistente"
           }
         }
       ]
